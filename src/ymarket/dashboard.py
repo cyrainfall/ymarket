@@ -566,7 +566,7 @@ def build_dashboard(
         )
     watch = ""
     if wrow:
-        watch = f"""<section><h2>跨资产观察 <small>不计分，用于判断恐慌是否外溢</small></h2>
+        watch = f"""<section><h2>跨资产观察 <small>不并入各市场恐慌分，单独看是否外溢到别的资产</small></h2>
 <table><thead><tr><th>指标</th><th class="num">最新</th><th class="num">较上期</th>
 <th class="num">3年分位</th><th class="num">数据日</th></tr></thead>
 <tbody>{''.join(wrow)}</tbody></table></section>"""

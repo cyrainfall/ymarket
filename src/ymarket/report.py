@@ -214,7 +214,7 @@ def build_report(
         chg = (value - prev[-1]) if prev else None
         watch.append((metric["label"], value, p, asof, chg))
     if watch:
-        L.append("## 五、跨资产观察（不计分）")
+        L.append("## 五、跨资产观察（不并入恐慌分）")
         L.append("")
         L.append("| 指标 | 最新 | 较上期 | 分位 | 数据日 |")
         L.append("|---|---:|---:|---:|---|")

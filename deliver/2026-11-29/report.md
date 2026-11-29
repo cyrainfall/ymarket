@@ -42,7 +42,7 @@
 
 > 分位基于该市场自 2019 起的月度 PE 历史（约 95 个点）。估值与恐慌正交，**不进恐慌分**；它回答「贵不贵」，不回答「会不会跌」。风险溢价 = 盈利收益率(100/PE) − 本币无风险利率（A股 用中债，港股/美股 用美债），括号内是它的历史分位——越高越便宜。
 
-## 五、跨资产观察（不计分）
+## 五、跨资产观察（不并入恐慌分）
 
 | 指标 | 最新 | 较上期 | 分位 | 数据日 |
 |---|---:|---:|---:|---|
@@ -108,33 +108,7 @@
 
 | 源 | 状态 |
 |---|---|
-| `cboe:SKEW` | ok 9279 obs |
-| `cboe:VIX` | ok 9326 obs |
-| `cboe:VIX3M` | ok 4325 obs |
-| `cboe:VVIX` | ok 5156 obs |
-| `cboe:VXEEM` | ok 3946 obs |
-| `crypto:fng` | ok 3220 obs |
-| `em:1.000001` | ok 8773 obs |
-| `em:100.HSI` | ok 9017 obs |
-| `em:100.N225` | ok 9724 obs |
-| `em:100.SPX` | ok 10187 obs |
-| `em:100.UDI` | ok 10482 obs |
-| `em:101.GC00Y` | ok 9326 obs |
-| `em:119.USDJPY` | ok 8992 obs |
-| `em:amount` | ok 19998 亿 @ 2026-11-27 |
-| `em:breadth` | ok 上涨 5099 / 下跌 182 |
-| `em:limitdown` | ok 6 跌停／扫描 17／全市场 5931 @ 2026-11-27 |
-| `fred:BAMLH0A0HYM2` | ok 786 obs |
-| `fred:DGS10` | ok 1498 obs |
-| `kraken:XBTUSD` | ok 721 obs |
-| `mx:val_cn10y` | ok 由 ingest 提供（MCP 取数，不联网抓取） |
-| `mx:val_hs300_pe` | ok 由 ingest 提供（MCP 取数，不联网抓取） |
-| `mx:val_hsi_pe` | ok 由 ingest 提供（MCP 取数，不联网抓取） |
-| `mx:val_spx_pe` | ok 由 ingest 提供（MCP 取数，不联网抓取） |
-
-**缺口与提示**
-
-- 成交额放大倍数（cn_amp）无数据
+| `cache` | ok 本地库 31 个序列（--no-fetch） |
 
 ---
 
@@ -142,4 +116,4 @@
 
 > 恐慌分高只说明市场悲观，**不等于见底**。本报告是风险状态仪表，不是买卖信号。
 
-_生成于 2026-11-29 22:33:06 · ymarket_
+_生成于 2026-11-29 22:57:21 · ymarket_
