@@ -77,6 +77,29 @@ def check() -> list[str]:
                     f"! G3(warn) {mkey}（{name}）最新数据 {latest}，已 {lag} 天 —— "
                     f"若是长假可忽略；否则确认源是否降级到了缓存"
                 )
+        # mx: 类（估值）不在 markets 里，但一样会静默变旧——单独判一次。
+        # 月度数据容忍度放宽：45 天提醒、90 天报错。
+        for metric in cfg.get("watchlist") or []:
+            key = metric.get("key") or ""
+            if not str(metric.get("raw", "")).startswith("mx:"):
+                continue
+            latest = market_latest(conn, [key])
+            if latest is None:
+                errs.append(
+                    f"✗ G3 {key}（{metric.get('label')}）库里没有数据 —— "
+                    f"跑 python3 tools/ingest_valuation.py 灌入初始快照"
+                )
+                continue
+            lag = (today - dt.date.fromisoformat(latest)).days
+            if lag > 90:
+                errs.append(
+                    f"✗ G3 {key}（{metric.get('label')}）最新 {latest}，已 {lag} 天 —— "
+                    f"估值数据是 MCP 抓的、脚本不会自己更新；用 mx-ds-mcp 取最新后 "
+                    f"跑 tools/ingest_valuation.py"
+                )
+            elif lag > 45:
+                print(f"! G3(warn) {key}（{metric.get('label')}）最新 {latest}，"
+                      f"已 {lag} 天 —— 月度数据，超过 45 天该补一次了")
     finally:
         conn.close()
     return errs

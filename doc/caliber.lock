@@ -1,5 +1,5 @@
 {
-  "approved_at": "2026-11-29 20:50:24",
+  "approved_at": "2026-11-29 21:54:11",
   "approved_by": "cyx",
   "caliber": {
     "markets": {
@@ -215,7 +215,7 @@
       {
         "key": "w_tnx",
         "label": "10Y美债收益率",
-        "raw": "yahoo:^TNX"
+        "raw": "fred:DGS10"
       },
       {
         "key": "w_gold",
@@ -241,9 +241,24 @@
         "key": "w_hy",
         "label": "高收益债利差",
         "raw": "fred:BAMLH0A0HYM2"
+      },
+      {
+        "key": "val_hs300_pe",
+        "label": "沪深300 PE",
+        "raw": "mx:val_hs300_pe"
+      },
+      {
+        "key": "val_hsi_pe",
+        "label": "恒生 PE",
+        "raw": "mx:val_hsi_pe"
+      },
+      {
+        "key": "val_spx_pe",
+        "label": "标普500 PE",
+        "raw": "mx:val_spx_pe"
       }
     ]
   },
-  "hash": "db8032bd7719fe0550cc1ae66655bbe41abce6d9546b24450254913bd59c7ca5",
+  "hash": "36d5de7d14633171dffac8c19e4ebc5badccd1a90459d42c11b8c18c90be6692",
   "note": "由 make caliber-approve 写入；改 metrics.yaml 后必须重新确认"
 }

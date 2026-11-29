@@ -19,12 +19,16 @@
     "us_vol": 10167,
     "us_vts": 4325,
     "us_vvix": 5156,
+    "val_hs300_pe": 95,
+    "val_hsi_pe": 95,
+    "val_spx_pe": 95,
     "w_dxy": 10482,
     "w_gold": 9326,
     "w_hy": 786,
     "w_jpy": 8992,
+    "w_tnx": 1498,
     "w_vxeem": 3946
   },
-  "total": 140864,
-  "updated_at": "2026-11-29 21:13:10"
+  "total": 142647,
+  "updated_at": "2026-11-29 21:54:27"
 }

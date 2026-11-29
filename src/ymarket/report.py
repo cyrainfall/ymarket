@@ -136,6 +136,53 @@ def build_report(
     L.append("")
 
     # ---------------------------------------------------------------- 四
+    # ---- 估值（与恐慌分正交的第二轴）
+    val_rows = []
+    for mkey in order:
+        m = cfg["markets"][mkey]
+        vkey = m.get("valuation")
+        s_v = series.get(vkey) if vkey else None
+        if not s_v:
+            continue
+        hit = latest_on(s_v, date)
+        if not hit:
+            continue
+        asof, pe = hit
+        hist = [v for d, v in s_v if d <= asof]
+        p = pct_rank(hist, pe, st["pct_window"], st["min_obs"])
+        if p is None:
+            continue
+        val_rows.append((mkey, m["name"], (today.get(mkey) or {}).get("score"), pe, p, asof))
+
+    if val_rows:
+        L.append("## 四、估值 × 恐慌")
+        L.append("")
+        L.append("| 市场 | 恐慌分 | PE(TTM) | 估值分位 | 所在象限 |")
+        L.append("|---|---:|---:|---:|---|")
+        for _k, name, score, pe, p, _a in sorted(val_rows, key=lambda r: -r[4]):
+            hot = score is not None and score >= 60
+            zone = ("恐慌 · 偏贵（最差）" if hot and p >= 50 else
+                    "恐慌 · 偏便宜（机会）" if hot else
+                    "平静 · 偏贵" if p >= 50 else "平静 · 偏便宜")
+            sc = "—" if score is None else f"{score:.0f}"
+            L.append(f"| {name} | {sc} | {pe:.2f} | **{p:.0f}** | {zone} |")
+        lo = min(r[4] for r in val_rows)
+        hi = max(r[4] for r in val_rows)
+        L.append("")
+        if hi - lo >= 20:
+            L.append(
+                f"> 同样是「恐慌」，估值分位却横跨 {lo:.0f}–{hi:.0f}。"
+                f"恐慌分只说明市场情绪，不说明价格合不合适——这两个轴要分开看。"
+            )
+        else:
+            L.append(f"> 各市场估值分位集中在 {lo:.0f}–{hi:.0f}，情绪与价格判断方向一致。")
+        L.append("")
+        L.append(
+            f"> 分位基于该市场自 2019 起的月度 PE 历史（约 95 个点）。"
+            f"估值与恐慌正交，**不进恐慌分**；它回答「贵不贵」，不回答「会不会跌」。"
+        )
+        L.append("")
+
     watch = []
     for metric in cfg.get("watchlist", []):
         s = series.get(metric["key"])
@@ -151,9 +198,9 @@ def build_report(
         chg = (value - prev[-1]) if prev else None
         watch.append((metric["label"], value, p, asof, chg))
     if watch:
-        L.append("## 四、跨资产观察（不计分）")
+        L.append("## 五、跨资产观察（不计分）")
         L.append("")
-        L.append("| 指标 | 最新 | 日变化 | 3年分位 | 数据日 |")
+        L.append("| 指标 | 最新 | 较上期 | 分位 | 数据日 |")
         L.append("|---|---:|---:|---:|---|")
         for label, value, p, asof, chg in watch:
             L.append(
@@ -163,7 +210,7 @@ def build_report(
         L.append("")
 
     # ---------------------------------------------------------------- 五
-    L.append("## 五、指标明细")
+    L.append("## 六、指标明细")
     L.append("")
     for mkey in order:
         v = today.get(mkey) or {}
@@ -184,7 +231,7 @@ def build_report(
         L.append("")
 
     # ---------------------------------------------------------------- 六
-    L.append("## 六、数据源状态")
+    L.append("## 七、数据源状态")
     L.append("")
     L.append("| 源 | 状态 |")
     L.append("|---|---|")
@@ -248,7 +295,10 @@ def build_digest(
                  f"{band_of(score)[0]:<4} {det}")
 
     wl = []
+    val_keys = {cfg["markets"][k].get("valuation") for k in cfg["markets"]} - {None}
     for metric in cfg.get("watchlist", []):
+        if metric["key"] in val_keys:
+            continue          # 估值已经有单独一行，别在跨资产里重复
         s = series.get(metric["key"])
         if not s:
             continue
@@ -259,6 +309,25 @@ def build_digest(
         hist = [v for d, v in s if d <= asof]
         p = pct_rank(hist, value, st["pct_window"], st["min_obs"])
         wl.append((metric["label"], value, p))
+    vals = []
+    for mkey in cfg["markets"]:
+        m = cfg["markets"][mkey]
+        vkey = m.get("valuation")
+        s_v = series.get(vkey) if vkey else None
+        if not s_v:
+            continue
+        hit = latest_on(s_v, date)
+        if not hit:
+            continue
+        asof, pe = hit
+        hist = [v for d, v in s_v if d <= asof]
+        p = pct_rank(hist, pe, st["pct_window"], st["min_obs"])
+        if p is not None:
+            vals.append(f"{m['name']} PE {pe:.1f}（{p:.0f}）")
+    if vals:
+        L.append("")
+        L.append("估值：" + " · ".join(vals) + "  ← 越高越贵")
+
     if wl:
         # 按「离中位多远」排序：摘要的价值在最极端的那几个，而不是配置里的前几个。
         # 按顺序截断会把刚补上的信用利差（常年排在列表末尾）永远挡在外面。

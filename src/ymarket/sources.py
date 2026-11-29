@@ -350,6 +350,12 @@ def collect(needed_raw: List[str], log=print, cache_dir: str = CACHE_DIR):
                 status.setdefault(key, f"ok {len(s)} obs")
             continue
 
+        if proto == "mx":
+            # 估值等 MCP 数据由 tools/ingest_valuation.py 写进 state，
+            # 纯脚本这边既抓不到、也不该假装抓到了。
+            status[key] = "ok 由 ingest 提供（MCP 取数，不联网抓取）"
+            continue
+
         if proto == "fred":
             api_key = os.environ.get("FRED_API_KEY", "").strip()
             if not api_key:

@@ -10,7 +10,7 @@
 
 SHELL := /bin/bash
 .PHONY: help readonly chain verify selftest check-ledger verify-all build rebuild \
-        caliber-approve caliber-diff backup
+        caliber-approve caliber-diff backup ingest-valuation
 
 help:
 	@echo "make readonly        静态闸门：布局 / 口径配置 / 口径锁（秒级）"
@@ -25,6 +25,7 @@ help:
 	@echo "make caliber-diff    看这次口径改了什么"
 	@echo "make caliber-approve 人确认口径变更（agent 不许代跑）"
 	@echo ""
+	@echo "make ingest-valuation 灌入 MCP 取回的估值数据（agent 会话里配合 mx-ds-mcp 用）"
 	@echo "make backup          备份累积状态库到仓库外（默认 ~/Backups/ymarket）"
 
 ## ── 闸门（挂载点） ─────────────────────────────────────
@@ -68,6 +69,10 @@ caliber-diff:
 
 caliber-approve:
 	@python3 tools/caliber_lock.py --approve
+
+## ── MCP 数据入口（脚本抓不到，只能由 agent 取后灌进来）──────────
+ingest-valuation:
+	@python3 tools/ingest_valuation.py $(ARGS)
 
 ## ── 仓库备份不到的那部分（state/ymarket.db）─────────────────
 backup:

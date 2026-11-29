@@ -1,15 +1,15 @@
 {
   "entries": {
     "deliver/2026-11-29/dashboard.html": {
-      "body_sha": "9b8d12b7dcfefdd656d1598c798128975c009f99d5903fe374c9f5a713af5657",
+      "body_sha": "d6cab74f3b8f2fe4f9d09067b2ce69ce48c4a6e4cff699f344bd2d0206f8d95c",
       "by": "src/daily.py",
       "input_shas": {
         "src/daily.py": "cf355b680028c1d38c4addf20484e2e76ba9d45640006e5b95321112c9522c5e",
-        "src/metrics.yaml": "d8a219f7349acaae21d07b7e0e8c12c2b6978ee560288cc29b34db58895b3c3e",
+        "src/metrics.yaml": "346fb9aa7c6702a55a975651bb5231c3fa1790d63d37c86ee6340274f849aff9",
         "src/ymarket/core.py": "71226ff6eebfa9724199056abc5730770749b6a28a19b801b8a60ea6dc7e7e03",
-        "src/ymarket/dashboard.py": "2cfafc36869652141b716feb80846850d2cb7fef4d5a781c3cbdb33a942f3498",
-        "src/ymarket/report.py": "a95b10cfa6b1480ff09dfcbd7d03b3541a0b59bf897a85871a0fa51ffc99c3c6",
-        "src/ymarket/sources.py": "a1ba3c7fdfd8e1fb2aea733eab4013173c3ce789d605c6b2f58381117548574c"
+        "src/ymarket/dashboard.py": "3beab45c2dfc7ffcf25428ed222d3d5d8de6428fb3bbe673ac5adb5601b2fd12",
+        "src/ymarket/report.py": "3fa9c7efdf3b7497575997c65429e453966ba142abdf2b5c652a7d2bd20603b1",
+        "src/ymarket/sources.py": "68e491b311171ed7833bc9719739af9cf0f1a06a24a65a36d42a01834d492ca2"
       },
       "inputs": [
         "src/metrics.yaml",
@@ -19,18 +19,18 @@
         "src/ymarket/dashboard.py",
         "src/ymarket/sources.py"
       ],
-      "stamped_at": "2026-11-29T21:19:12+08:00"
+      "stamped_at": "2026-11-29T21:54:35+08:00"
     },
     "deliver/2026-11-29/digest.txt": {
-      "body_sha": "3a4613840312416ebc1c6e7d3fb7faaa5dc941130950bee9da76bda978992aa4",
+      "body_sha": "b341c7c6661c3966fc48d59ad78ca81ebcef33f7d129ec315862d172b2a36f0b",
       "by": "src/daily.py",
       "input_shas": {
         "src/daily.py": "cf355b680028c1d38c4addf20484e2e76ba9d45640006e5b95321112c9522c5e",
-        "src/metrics.yaml": "d8a219f7349acaae21d07b7e0e8c12c2b6978ee560288cc29b34db58895b3c3e",
+        "src/metrics.yaml": "346fb9aa7c6702a55a975651bb5231c3fa1790d63d37c86ee6340274f849aff9",
         "src/ymarket/core.py": "71226ff6eebfa9724199056abc5730770749b6a28a19b801b8a60ea6dc7e7e03",
-        "src/ymarket/dashboard.py": "2cfafc36869652141b716feb80846850d2cb7fef4d5a781c3cbdb33a942f3498",
-        "src/ymarket/report.py": "a95b10cfa6b1480ff09dfcbd7d03b3541a0b59bf897a85871a0fa51ffc99c3c6",
-        "src/ymarket/sources.py": "a1ba3c7fdfd8e1fb2aea733eab4013173c3ce789d605c6b2f58381117548574c"
+        "src/ymarket/dashboard.py": "3beab45c2dfc7ffcf25428ed222d3d5d8de6428fb3bbe673ac5adb5601b2fd12",
+        "src/ymarket/report.py": "3fa9c7efdf3b7497575997c65429e453966ba142abdf2b5c652a7d2bd20603b1",
+        "src/ymarket/sources.py": "68e491b311171ed7833bc9719739af9cf0f1a06a24a65a36d42a01834d492ca2"
       },
       "inputs": [
         "src/metrics.yaml",
@@ -40,18 +40,18 @@
         "src/ymarket/dashboard.py",
         "src/ymarket/sources.py"
       ],
-      "stamped_at": "2026-11-29T21:19:12+08:00"
+      "stamped_at": "2026-11-29T21:54:35+08:00"
     },
     "deliver/2026-11-29/report.md": {
-      "body_sha": "da758f0fff15dbdefbfd154bdd7f6645aadc00e45072fb1f5391ef95f687177c",
+      "body_sha": "b692498bd71012a1d1912c026e0248a63f470000a442b51525031f7eac1ba717",
       "by": "src/daily.py",
       "input_shas": {
         "src/daily.py": "cf355b680028c1d38c4addf20484e2e76ba9d45640006e5b95321112c9522c5e",
-        "src/metrics.yaml": "d8a219f7349acaae21d07b7e0e8c12c2b6978ee560288cc29b34db58895b3c3e",
+        "src/metrics.yaml": "346fb9aa7c6702a55a975651bb5231c3fa1790d63d37c86ee6340274f849aff9",
         "src/ymarket/core.py": "71226ff6eebfa9724199056abc5730770749b6a28a19b801b8a60ea6dc7e7e03",
-        "src/ymarket/dashboard.py": "2cfafc36869652141b716feb80846850d2cb7fef4d5a781c3cbdb33a942f3498",
-        "src/ymarket/report.py": "a95b10cfa6b1480ff09dfcbd7d03b3541a0b59bf897a85871a0fa51ffc99c3c6",
-        "src/ymarket/sources.py": "a1ba3c7fdfd8e1fb2aea733eab4013173c3ce789d605c6b2f58381117548574c"
+        "src/ymarket/dashboard.py": "3beab45c2dfc7ffcf25428ed222d3d5d8de6428fb3bbe673ac5adb5601b2fd12",
+        "src/ymarket/report.py": "3fa9c7efdf3b7497575997c65429e453966ba142abdf2b5c652a7d2bd20603b1",
+        "src/ymarket/sources.py": "68e491b311171ed7833bc9719739af9cf0f1a06a24a65a36d42a01834d492ca2"
       },
       "inputs": [
         "src/metrics.yaml",
@@ -61,7 +61,7 @@
         "src/ymarket/dashboard.py",
         "src/ymarket/sources.py"
       ],
-      "stamped_at": "2026-11-29T21:19:12+08:00"
+      "stamped_at": "2026-11-29T21:54:35+08:00"
     }
   }
 }

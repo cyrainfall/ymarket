@@ -91,6 +91,7 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);color:v
 .legend{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:12px;color:var(--tx3);font-size:11.5px}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
 .dotplot{display:block;width:100%;height:auto;margin-top:2px}
+.quad{display:block;width:100%;height:auto;margin-top:2px}
 .cap{margin-top:10px;color:var(--tx3);font-size:11.5px;line-height:1.7}
 """
 
@@ -316,6 +317,119 @@ def _dotplot(cfg: dict, today: dict, order: List[str], fam_of: dict) -> str:
     return "\n".join(out)
 
 
+def _quadrant(cfg: dict, today: dict, series: dict, date: str, st: dict) -> str:
+    """恐慌 × 估值 四象限。
+
+    为什么要有这张图：恐慌分只回答"大家有多怕"，不回答"值不值得买"。
+    把估值作为正交的第二轴，才能区分"恐慌且便宜"（机会）和"恐慌且仍贵"（陷阱）。
+    两个轴都是 0-100 分位，所以可以直接叠在一个平面上。
+    """
+    from .core import latest_on, pct_rank  # noqa: PLC0415  （局部导入避免循环）
+
+    pts = []
+    for mkey, m in cfg["markets"].items():
+        vkey = m.get("valuation")
+        if not vkey:
+            continue
+        score = (today.get(mkey) or {}).get("score")
+        s = series.get(vkey)
+        if score is None or not s:
+            continue
+        hit = latest_on(s, date)
+        if not hit:
+            continue
+        asof, pe = hit
+        hist = [x for d, x in s if d <= asof]
+        p = pct_rank(hist, pe, st["pct_window"], st["min_obs"])
+        if p is None:
+            continue
+        pts.append((m["name"], float(score), float(p), pe, asof))
+
+    if not pts:
+        return ('<div class="nodata">还没有可用的估值数据 —— '
+                '跑 <code>python3 tools/ingest_valuation.py</code> 灌入</div>')
+
+    W, H = 900.0, 420.0
+    L, R, T, B = 62.0, 24.0, 36.0, 48.0
+    pw, ph = W - L - R, H - T - B
+    x0, x1 = L, L + pw
+
+    def X(v: float) -> float:   # 恐慌分
+        return L + pw * max(0.0, min(100.0, v)) / 100.0
+
+    def Y(v: float) -> float:   # 估值分位（越高越贵 → 越靠上）
+        return T + ph * (1.0 - max(0.0, min(100.0, v)) / 100.0)
+
+    out = [f'<svg class="quad" viewBox="0 0 {W:.0f} {H:.0f}" role="img" '
+           f'aria-label="恐慌与估值四象限">']
+
+    # 象限底色：右上最危险，右下是机会
+    zones = (
+        (x0, Y(100), L + pw / 2, Y(50), "#8e1b1b", ".07"),   # 左上半区
+        (L + pw / 2, Y(100), x1, Y(50), "#d64545", ".10"),   # 右上：贵且恐慌
+        (x0, Y(50), L + pw / 2, Y(0), "#2e9e6b", ".06"),     # 左下：便宜且平静
+        (L + pw / 2, Y(50), x1, Y(0), "#3fbf8f", ".09"),     # 右下：便宜且恐慌
+    )
+    for zx0, zy0, zx1, zy1, color, op in zones:
+        out.append(f'<rect x="{zx0:.1f}" y="{zy0:.1f}" width="{zx1 - zx0:.1f}" '
+                   f'height="{zy1 - zy0:.1f}" fill="{color}" opacity="{op}"/>')
+
+    # 十字中线
+    out.append(f'<line x1="{L + pw / 2:.1f}" y1="{T:.1f}" x2="{L + pw / 2:.1f}" '
+               f'y2="{T + ph:.1f}" stroke="#2a3a5c" stroke-dasharray="4 4"/>')
+    out.append(f'<line x1="{x0:.1f}" y1="{Y(50):.1f}" x2="{x1:.1f}" y2="{Y(50):.1f}" '
+               f'stroke="#2a3a5c" stroke-dasharray="4 4"/>')
+
+    # 象限判语
+    def tag(cx, cy, text, color):
+        return (f'<text x="{cx:.1f}" y="{cy:.1f}" text-anchor="middle" '
+                f'style="font:9.5px -apple-system,PingFang SC,sans-serif;'
+                f'fill:{color};opacity:.85">{text}</text>')
+
+    out.append(tag((x0 + L + pw / 2) / 2, T + 16, "平静 · 偏贵", "#b06b6b"))
+    out.append(tag((L + pw / 2 + x1) / 2, T + 16, "恐慌 · 偏贵（最差）", "#e08888"))
+    out.append(tag((x0 + L + pw / 2) / 2, T + ph - 10, "平静 · 偏便宜", "#6fa88e"))
+    out.append(tag((L + pw / 2 + x1) / 2, T + ph - 10, "恐慌 · 偏便宜（机会）", "#66c69c"))
+
+    # 轴
+    out.append(f'<line x1="{x0:.1f}" y1="{T + ph:.1f}" x2="{x1:.1f}" y2="{T + ph:.1f}" '
+               f'stroke="#3a4a6a"/>')
+    out.append(f'<line x1="{x0:.1f}" y1="{T:.1f}" x2="{x0:.1f}" y2="{T + ph:.1f}" '
+               f'stroke="#3a4a6a"/>')
+    for v in (0, 50, 100):
+        out.append(f'<text x="{X(v):.1f}" y="{T + ph + 16:.1f}" text-anchor="middle" '
+                   f'style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">{v}</text>')
+        out.append(f'<text x="{x0 - 8:.1f}" y="{Y(v) + 3.5:.1f}" text-anchor="end" '
+                   f'style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">{v}</text>')
+    out.append(f'<text x="{L + pw / 2:.1f}" y="{H - 10:.1f}" text-anchor="middle" '
+               f'style="font:11px -apple-system,PingFang SC,sans-serif;fill:#9aa8bf">'
+               f'恐慌分 →（越右越恐慌）</text>')
+    out.append(f'<text x="14" y="{T + ph / 2:.1f}" text-anchor="middle" '
+               f'transform="rotate(-90 14 {T + ph / 2:.1f})" '
+               f'style="font:11px -apple-system,PingFang SC,sans-serif;fill:#9aa8bf">'
+               f'估值分位 →（越上越贵）</text>')
+
+    for name, score, p, pe, _asof in pts:
+        cx, cy = X(score), Y(p)
+        out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7.5" fill="#e6ecf7" '
+                   f'stroke="#0b1020" stroke-width="1.5"/>')
+        out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="3" fill="#0b1020"/>')
+        # 横向：右边放不下就翻到左边；纵向：贴底就翻到点上方
+        anchor, dx = ("end", -16) if cx > x1 - 110 else ("start", 16)
+        dy1, dy2 = (4.0, 17.0)
+        if cy > T + ph - 30:
+            dy1, dy2 = -16.0, -4.0
+        out.append(f'<text x="{cx + dx:.1f}" y="{cy + dy1:.1f}" text-anchor="{anchor}" '
+                   f'style="font:12px -apple-system,PingFang SC,sans-serif;'
+                   f'fill:#e6ecf7;font-weight:600">{html.escape(name)}</text>')
+        out.append(f'<text x="{cx + dx:.1f}" y="{cy + dy2:.1f}" text-anchor="{anchor}" '
+                   f'style="font:10px ui-monospace,Menlo,monospace;fill:#8fa0bb">'
+                   f'PE {pe:.1f} · 分位 {p:.0f}</text>')
+
+    out.append("</svg>")
+    return "\n".join(out)
+
+
 # ------------------------------------------------------------------ 主函数
 def build_dashboard(
     cfg: dict,
@@ -405,6 +519,14 @@ def build_dashboard(
 颜色 = 维度族。同一市场上位置越靠右、且点越多的族，就是这次恐慌的主因。
 标灰的「缺 N 维」表示该维度样本还不够、暂时出不了分位。</div></section>"""
 
+    # ---- 恐慌 × 估值
+    quad_svg = _quadrant(cfg, today, series, date, st)
+    quad_sec = f"""<section><h2>恐慌 × 估值 <small>两个轴都是 0–100 分位</small></h2>
+{quad_svg}
+<div class="cap">横轴是情绪（恐慌分），纵轴是价格（该市场估值在自身历史里的分位，越高越贵）。
+<b>恐慌且偏便宜</b>（右下）才是机会；<b>恐慌但偏贵</b>（右上）是跌了还没跌到位。
+估值只对沪深300 / 恒生 / 标普500 有数据，其余市场不落点。</div></section>"""
+
     # ---- watchlist
     wrow = []
     for metric in cfg.get("watchlist", []):
@@ -434,7 +556,7 @@ def build_dashboard(
     watch = ""
     if wrow:
         watch = f"""<section><h2>跨资产观察 <small>不计分，用于判断恐慌是否外溢</small></h2>
-<table><thead><tr><th>指标</th><th class="num">最新</th><th class="num">日变化</th>
+<table><thead><tr><th>指标</th><th class="num">最新</th><th class="num">较上期</th>
 <th class="num">3年分位</th><th class="num">数据日</th></tr></thead>
 <tbody>{''.join(wrow)}</tbody></table></section>"""
 
@@ -482,6 +604,7 @@ def build_dashboard(
 {head}
 {cards_html}
 {heat}
+{quad_sec}
 {watch}
 {status_html}
 {foot}

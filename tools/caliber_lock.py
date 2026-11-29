@@ -116,9 +116,16 @@ def diff(old: dict, new: dict) -> list[str]:
     aw = {x["key"]: x for x in old.get("watchlist", [])}
     bw = {x["key"]: x for x in new.get("watchlist", [])}
     for k in sorted(set(bw) - set(aw)):
-        lines.append(f"  + watchlist 新增 {k}")
+        lines.append(f"  + watchlist 新增 {k}（{bw[k].get('label')}）")
     for k in sorted(set(aw) - set(bw)):
-        lines.append(f"  - watchlist 删除 {k}")
+        lines.append(f"  - watchlist 删除 {k}（{aw[k].get('label')}）")
+    # 已有的观察项改了源或名字也要说清楚——之前只比 key 集合，
+    # 「把 10Y 从 Yahoo 换成 FRED」这种改动会被 diff 漏掉，而 hash 又对不上，
+    # 结果就是 G5 红了但 approve 时看不到改了什么。
+    for k in sorted(set(aw) & set(bw)):
+        for f in ("label", "raw"):
+            if aw[k].get(f) != bw[k].get(f):
+                lines.append(f"  watchlist/{k}.{f}: {aw[k].get(f)} → {bw[k].get(f)}")
     return lines
 
 

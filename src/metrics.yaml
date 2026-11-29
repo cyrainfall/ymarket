@@ -31,7 +31,8 @@ settings:
 markets:
   us:
     name: 美股
-    expect_coverage: 1.00      # 7 个维度都在，任何一个掉线就该被看见
+    expect_coverage: 1.00
+    valuation: val_spx_pe          # 四象限的纵轴；只影响展示      # 7 个维度都在，任何一个掉线就该被看见
     metrics:
       - {key: us_vix,  label: VIX,           family: 波动率, raw: "cboe:VIX",  w: 0.22}
       - {key: us_vvix, label: VVIX,          family: 波动率, raw: "cboe:VVIX", w: 0.13}
@@ -44,6 +45,7 @@ markets:
 
   cn:
     name: A股
+    valuation: val_hs300_pe
     # 跌停家数/下跌占比/成交额放大没有历史接口，只能每天攒；跑满 60 个交易日后
     # 应改成 0.85（成交额放大需要 20 个样本）。改这里等于认下新的覆盖率基线。
     expect_coverage: 0.40
@@ -63,6 +65,7 @@ markets:
   hk:
     name: 港股
     expect_coverage: 1.00
+    valuation: val_hsi_pe
     metrics:
       - {key: hk_vol, label: 恒指20日波动率, family: 波动率, raw: "em:100.HSI", w: 0.50,
          transform: {op: vol20}}
@@ -89,9 +92,15 @@ markets:
 
 # 只观察、不计分。用来判断"恐慌是否已经溢出到别的资产"。
 watchlist:
-  - {key: w_tnx,   label: 10Y美债收益率, raw: "yahoo:^TNX"}
+  - {key: w_tnx,   label: 10Y美债收益率, raw: "fred:DGS10"}
   - {key: w_gold,  label: 黄金,          raw: "em:101.GC00Y"}
   - {key: w_dxy,   label: 美元指数,      raw: "em:100.UDI"}
   - {key: w_jpy,   label: 美元日元,      raw: "em:119.USDJPY"}
   - {key: w_vxeem, label: 新兴市场波指,  raw: "cboe:VXEEM"}
   - {key: w_hy,    label: 高收益债利差,  raw: "fred:BAMLH0A0HYM2"}   # 需 FRED_API_KEY（写在 .env）
+
+# 估值：来自 mx-ds-mcp，由 tools/ingest_valuation.py 写进 state（脚本抓不到）。
+# 方向与恐慌相反——分位越高越贵，不是越危险；报告里单独成节，不进恐慌分。
+  - {key: val_hs300_pe, label: 沪深300 PE, raw: "mx:val_hs300_pe"}
+  - {key: val_hsi_pe,   label: 恒生 PE,    raw: "mx:val_hsi_pe"}
+  - {key: val_spx_pe,   label: 标普500 PE, raw: "mx:val_spx_pe"}

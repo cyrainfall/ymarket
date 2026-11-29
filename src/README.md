@@ -7,6 +7,7 @@
 | 文件 | 作用 |
 |---|---|
 | `metrics.yaml` | 口径：市场、指标、权重、分位窗口、覆盖率基线。**改它要跑 `make caliber-approve`** |
+| `backfill/valuation.json` | 估值历史快照（mx-ds-mcp 取回，2019 起月度 PE）。脚本抓不到 MCP，所以由 `tools/ingest_valuation.py` 灌库 |
 | `daily.py` | 每日入口，唯一会写 `deliver/` 的脚本 |
 | `ymarket/sources.py` | 采集层：一个函数拿一个序列，失败降级到磁盘缓存 |
 | `ymarket/core.py` | 存储 + 变换 + 滚动分位 + 评分 + 跨市场判定 |
