@@ -205,6 +205,23 @@ def build_metrics(cfg: dict, raw: Dict[str, Series], obs: Dict[str, Series]):
 
 
 # ------------------------------------------------------------------ 分位
+def window_label(hist: List[float], window: int) -> str:
+    """分位实际用了多长的窗口——写出来，别让读者猜。
+
+    同一张表里混着两种频率：日频指标用 756 个交易日（约 3 年），
+    月度指标（估值、中债）只有约 70–95 个点，窗口退化成「自 2019 起的全量」。
+    表头统一印「3年分位」等于把两种口径说成一种，是诚实性问题。
+    """
+    n = min(len(hist), window)
+    if n >= 500:
+        return "3年"
+    if n >= 250:
+        return "1年"
+    if n >= 60:
+        return f"{n}点"
+    return f"{n}点"
+
+
 def pct_rank(hist: List[float], value: float, window: int, min_obs: int) -> Optional[float]:
     h = hist[-window:]
     if len(h) < min_obs:

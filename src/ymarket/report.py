@@ -4,7 +4,8 @@ from __future__ import annotations
 import datetime as dt
 from typing import Dict, List, Optional
 
-from .core import BANDS, asof_by_market, band_of, contagion, latest_on, pct_rank, sync_ratio
+from .core import (BANDS, asof_by_market, band_of, contagion, latest_on, pct_rank,
+                   sync_ratio, window_label)
 
 BAND_ICON = {
     "平静": "🟢",
@@ -212,17 +213,25 @@ def build_report(
         p = pct_rank(hist, value, st["pct_window"], st["min_obs"])
         prev = [v for d, v in s if d < asof]
         chg = (value - prev[-1]) if prev else None
-        watch.append((metric["label"], value, p, asof, chg))
+        watch.append(
+            (metric["label"], value, p, asof, chg, window_label(hist, st["pct_window"]))
+        )
     if watch:
         L.append("## 五、跨资产观察（不并入恐慌分）")
         L.append("")
-        L.append("| 指标 | 最新 | 较上期 | 分位 | 数据日 |")
-        L.append("|---|---:|---:|---:|---|")
-        for label, value, p, asof, chg in watch:
+        L.append("| 指标 | 最新 | 较上期 | 分位 | 窗口 | 数据日 |")
+        L.append("|---|---:|---:|---:|---|---|")
+        for label, value, p, asof, chg, wl in watch:
             L.append(
                 f"| {label} | {_fmt(value)} | "
-                f"{'—' if chg is None else f'{chg:+.2f}'} | {_pct_str(p)} | {asof} |"
+                f"{'—' if chg is None else f'{chg:+.2f}'} | {_pct_str(p)} | {wl} | {asof} |"
             )
+        L.append("")
+        L.append(
+            "> 「窗口」是这条分位实际拿到的样本跨度：日频指标约 3 年（756 个交易日），"
+            "月度指标（估值、中债）是自 2019 起的全量，跨度和日频不是一回事，"
+            "不同窗口的分位不能直接横向比大小。"
+        )
         L.append("")
 
     # ---------------------------------------------------------------- 五

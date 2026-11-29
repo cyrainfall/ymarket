@@ -6,7 +6,8 @@ import html
 import math
 from typing import Dict, List, Optional
 
-from .core import asof_by_market, band_of, contagion, latest_on, pct_rank, sync_ratio
+from .core import (asof_by_market, band_of, contagion, latest_on, pct_rank,
+                   sync_ratio, window_label)
 
 CSS = """
 :root{
@@ -557,19 +558,28 @@ def build_dashboard(
             f'<span class="tag" style="background:{bg};color:{fg};font-weight:600">{p:.0f}</span>'
         )
         chg_txt = "—" if chg is None else f"{chg:+.2f}"
+        wl = window_label(hist, st["pct_window"])
+        # 月度指标的窗口和日频不是一回事，用不同颜色提示，别让人横向比大小
+        wcolor = "var(--tx3)" if wl == "3年" else "var(--warn)"
         wrow.append(
             f'<tr><td>{html.escape(metric["label"])}</td>'
             f'<td class="num">{value:,.2f}</td>'
             f'<td class="num">{chg_txt}</td>'
             f'<td class="num">{pcell}</td>'
+            f'<td class="num" style="color:{wcolor}">{wl}</td>'
             f'<td class="num" style="color:var(--tx3)">{asof}</td></tr>'
         )
     watch = ""
     if wrow:
         watch = f"""<section><h2>跨资产观察 <small>不并入各市场恐慌分，单独看是否外溢到别的资产</small></h2>
 <table><thead><tr><th>指标</th><th class="num">最新</th><th class="num">较上期</th>
-<th class="num">3年分位</th><th class="num">数据日</th></tr></thead>
-<tbody>{''.join(wrow)}</tbody></table></section>"""
+<th class="num">分位</th><th class="num">窗口</th><th class="num">数据日</th></tr></thead>
+<tbody>{''.join(wrow)}</tbody></table>
+<div class="legend"><span>窗口</span>
+<span><i style="background:#64748b"></i>3年（日频，756 交易日）</span>
+<span><i style="background:#c9a227"></i>月度（自 2019 起全量，跨度不同）</span></div>
+<div class="cap">不同窗口的分位不要横向比大小——「29 分位」在 3 年窗口和 7 年窗口里
+不是一个意思。同一个数字换个窗口能差 20 个分位以上。</div></section>"""
 
     # ---- status
     srow = []
