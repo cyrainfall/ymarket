@@ -1,0 +1,273 @@
+"""Markdown 日报 + 聊天摘要。"""
+from __future__ import annotations
+
+import datetime as dt
+from typing import Dict, List, Optional
+
+from .core import BANDS, asof_by_market, band_of, contagion, latest_on, pct_rank, sync_ratio
+
+BAND_ICON = {
+    "平静": "🟢",
+    "中性": "⚪",
+    "偏谨慎": "🟡",
+    "紧张": "🟠",
+    "恐慌": "🔴",
+    "极度恐慌": "🟥",
+    "无数据": "·",
+}
+
+DIM_ICON = ("▁", "▂", "▃", "▄", "▅", "▆", "▇", "█")
+
+
+def _spark(pcts: List[Optional[float]]) -> str:
+    """把一串分位整成 mini 条形（0-100）。"""
+    out = []
+    for p in pcts:
+        if p is None:
+            out.append("·")
+        else:
+            idx = min(len(DIM_ICON) - 1, int(p / 100 * len(DIM_ICON)))
+            out.append(DIM_ICON[idx])
+    return "".join(out)
+
+
+def _fmt(v: Optional[float], nd: int = 2) -> str:
+    if v is None:
+        return "—"
+    if abs(v) >= 1000:
+        return f"{v:,.0f}"
+    return f"{v:.{nd}f}"
+
+
+def _pct_str(p: Optional[float]) -> str:
+    return "—" if p is None else f"{p:.0f}"
+
+
+def _top_dims(dims: List[dict], n: int = 2) -> str:
+    scored = [d for d in dims if d["pctile"] is not None]
+    if not scored:
+        return "—"
+    scored.sort(key=lambda d: d["pctile"] * d["w"], reverse=True)
+    return " · ".join(f"{d['label']} {d['pctile']:.0f}" for d in scored[:n])
+
+
+def build_report(
+    cfg: dict,
+    meta: Dict[str, dict],
+    series: Dict[str, list],
+    scored: Dict[str, dict],
+    date: str,
+    status: Dict[str, str],
+    notes: List[str],
+    score_history: Dict[str, list],
+) -> str:
+    st = cfg["settings"]
+    today = scored.get(date) or {}
+    con = contagion(today, cfg)
+    sync = sync_ratio(score_history)
+
+    order = list(cfg["markets"].keys())
+    L: List[str] = []
+    L.append(f"# 市场恐慌监控 · {date}")
+    L.append("")
+    L.append(
+        f"> **{con['level']}** — 各市场恐慌分均值 {_fmt(con['avg'], 0)}，最高 "
+        f"{_fmt(con['max'], 0)}；{con['n']} 个市场有分，"
+        f"{len(con['hot'])} 个 ≥{st['alert_score']:.0f} 分位。"
+    )
+    if sync is not None:
+        L.append(f"> 近 20 日各市场恐慌分变化同向率 **{sync:.0f}%**"
+                 f"{'（共振明显）' if sync >= 75 else '（分化）' if sync <= 60 else ''}。")
+    asofs = asof_by_market(today)
+    if asofs:
+        L.append("> 数据截至：" + " · ".join(
+            f"{cfg['markets'][k]['name']} {asofs[k][5:]}" for k in order if k in asofs))
+    L.append("")
+
+    # ---------------------------------------------------------------- 一
+    L.append("## 一、分市场")
+    L.append("")
+    L.append("| 市场 | 恐慌分 | 状态 | 覆盖权重 | 主导维度 |")
+    L.append("|---|---:|---|---:|---|")
+    for mkey in order:
+        v = today.get(mkey) or {}
+        score = v.get("score")
+        icon = BAND_ICON.get(band_of(score)[0], "·")
+        cov = v.get("coverage") or 0
+        cov_str = f"{cov*100:.0f}%" + (" ⚠️" if cov < 0.6 else "")
+        L.append(
+            f"| {cfg['markets'][mkey]['name']} | {_fmt(score, 0)} | "
+            f"{icon} {band_of(score)[0]} | {cov_str} | {_top_dims(v.get('dims') or [])} |"
+        )
+    L.append("")
+
+    # ---------------------------------------------------------------- 二
+    L.append("## 二、维度分位（0–100，越高越恐慌）")
+    L.append("")
+    L.append("| 市场 | 维度分位 |")
+    L.append("|---|---|")
+    for mkey in order:
+        v = today.get(mkey) or {}
+        dims = [d for d in (v.get("dims") or []) if d["w"] > 0]
+        if not dims:
+            L.append(f"| {cfg['markets'][mkey]['name']} | — |")
+            continue
+        cells = []
+        for d in dims:
+            p = d["pctile"]
+            mark = "**" if p is not None and p >= 85 else ""
+            cells.append(f"{d['label']} {mark}{_pct_str(p)}{mark}")
+        L.append(f"| {cfg['markets'][mkey]['name']} | {' · '.join(cells)} |")
+    L.append("")
+
+    # ---------------------------------------------------------------- 三
+    L.append("## 三、跨市场")
+    L.append("")
+    if con["hot"]:
+        names = "、".join(cfg["markets"][k]["name"] for k in con["hot"])
+        L.append(f"- **≥{st['alert_score']:.0f} 分位**：{names}")
+    else:
+        L.append(f"- **≥{st['alert_score']:.0f} 分位**：暂无")
+    if con["elevated"]:
+        names = "、".join(cfg["markets"][k]["name"] for k in con["elevated"])
+        L.append(f"- **≥60 分位**：{names}")
+    if con["n"] and len(con["hot"]) >= int(st["systemic_count"]):
+        L.append("- ⚠️ 多市场同时进入恐慌区，属于**系统性**而非局部事件，优先看信用与流动性维度。")
+    L.append("")
+
+    # ---------------------------------------------------------------- 四
+    watch = []
+    for metric in cfg.get("watchlist", []):
+        s = series.get(metric["key"])
+        if not s:
+            continue
+        hit = latest_on(s, date)
+        if not hit:
+            continue
+        asof, value = hit
+        hist = [v for d, v in s if d <= asof]
+        p = pct_rank(hist, value, st["pct_window"], st["min_obs"])
+        prev = [v for d, v in s if d < asof]
+        chg = (value - prev[-1]) if prev else None
+        watch.append((metric["label"], value, p, asof, chg))
+    if watch:
+        L.append("## 四、跨资产观察（不计分）")
+        L.append("")
+        L.append("| 指标 | 最新 | 日变化 | 3年分位 | 数据日 |")
+        L.append("|---|---:|---:|---:|---|")
+        for label, value, p, asof, chg in watch:
+            L.append(
+                f"| {label} | {_fmt(value)} | "
+                f"{'—' if chg is None else f'{chg:+.2f}'} | {_pct_str(p)} | {asof} |"
+            )
+        L.append("")
+
+    # ---------------------------------------------------------------- 五
+    L.append("## 五、指标明细")
+    L.append("")
+    for mkey in order:
+        v = today.get(mkey) or {}
+        dims = v.get("dims") or []
+        if not dims:
+            continue
+        L.append(f"### {cfg['markets'][mkey]['name']}")
+        L.append("")
+        L.append("| 指标 | 当前值 | 3年分位 | 权重 | 数据日 |")
+        L.append("|---|---:|---:|---:|---|")
+        for d in dims:
+            w = d["w"]
+            wn = f"{w*100:.0f}%" if w > 0 else "存史"
+            L.append(
+                f"| {d['label']} | {_fmt(d['value'])} | {_pct_str(d['pctile'])} | "
+                f"{wn} | {d['asof']} |"
+            )
+        L.append("")
+
+    # ---------------------------------------------------------------- 六
+    L.append("## 六、数据源状态")
+    L.append("")
+    L.append("| 源 | 状态 |")
+    L.append("|---|---|")
+    for k in sorted(status):
+        L.append(f"| `{k}` | {status[k]} |")
+    L.append("")
+    if notes:
+        L.append("**缺口与提示**")
+        L.append("")
+        for n in notes:
+            L.append(f"- {n}")
+        L.append("")
+
+    L.append("---")
+    L.append("")
+    L.append(
+        f"分位窗口 {st['pct_window']} 交易日（约 3 年），最少样本 {st['min_obs']}；"
+        "分数 = 各维度分位按权重加权，覆盖权重 <60% 标 ⚠️。"
+    )
+    L.append("")
+    L.append(
+        "> 恐慌分高只说明市场悲观，**不等于见底**。本报告是风险状态仪表，不是买卖信号。"
+    )
+    L.append("")
+    L.append(f"_生成于 {dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')} · ymarket_")
+    L.append("")
+    return "\n".join(L)
+
+
+def build_digest(
+    cfg: dict,
+    series: Dict[str, list],
+    scored: Dict[str, dict],
+    date: str,
+    status: Dict[str, str],
+    score_history: Dict[str, list],
+) -> str:
+    """聊天里推的紧凑版。控制在 25 行内。"""
+    st = cfg["settings"]
+    today = scored.get(date) or {}
+    con = contagion(today, cfg)
+    sync = sync_ratio(score_history)
+    order = list(cfg["markets"].keys())
+
+    L = [f"📊 市场恐慌监控 · {date}"]
+    con_line = f"综合：{con['level']}（{len(con['hot'])}/{con['n']} 市场 ≥{st['alert_score']:.0f} 分位"
+    if con["avg"] is not None:
+        con_line += f"，均值 {con['avg']:.0f}"
+    con_line += "）"
+    if sync is not None:
+        con_line += f" · 20日同向率 {sync:.0f}%"
+    L.append(con_line)
+    L.append("")
+
+    for mkey in order:
+        v = today.get(mkey) or {}
+        score = v.get("score")
+        icon = BAND_ICON.get(band_of(score)[0], "·")
+        det = _top_dims(v.get("dims") or [], 2)
+        L.append(f"{icon} {cfg['markets'][mkey]['name']:<4} {_fmt(score, 0):>3}  "
+                 f"{band_of(score)[0]:<4} {det}")
+
+    wl = []
+    for metric in cfg.get("watchlist", []):
+        s = series.get(metric["key"])
+        if not s:
+            continue
+        hit = latest_on(s, date)
+        if not hit:
+            continue
+        asof, value = hit
+        hist = [v for d, v in s if d <= asof]
+        p = pct_rank(hist, value, st["pct_window"], st["min_obs"])
+        wl.append(f"{metric['label']} {_fmt(value)}（{_pct_str(p)}）")
+    if wl:
+        L.append("")
+        L.append("跨资产：" + " · ".join(wl[:4]))
+
+    fails = [k for k, v in status.items() if v.startswith("FAIL") or v.startswith("SKIP")]
+    if fails:
+        L.append("")
+        L.append("待补：" + " · ".join(f"`{k}`" for k in fails))
+
+    L.append("")
+    L.append("完整日报 → deliver/%s/report.md ｜ 仪表盘 → deliver/latest/dashboard.html" % date)
+    return "\n".join(L)

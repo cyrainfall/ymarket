@@ -1,0 +1,10 @@
+# 累积状态：不可重建，但不适合进 git（二进制、每天变）
+state/ymarket.db
+state/ymarket.db-journal
+state/ymarket.db-wal
+state/cache/
+state/raw/
+
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""selftest.py — 闸门的红绿回归：把闸门自己当被测对象。
+
+为什么需要它：闸门「能拦住」大多只被验证过一次——手工注入故障看见红、
+恢复看见绿，然后那条判据就再没人碰过。之后谁改了容差、正则、权重阈值，
+闸门可能已经瞎了，而 `make verify` 依然一片绿。
+**被削弱的闸门不会自己报警，只会一路绿到交付。**
+
+做法：现场造一个「最小但合法」的工程（临时目录、用完就删），
+每个用例只注入一处故障，断言闸门必须红、且红得说出判据编号。
+
+用法（项目根）：
+    python3 tools/selftest.py            # 全部
+    python3 tools/selftest.py --list
+    python3 tools/selftest.py --case G5  # 只跑名字含 G5 的
+    python3 tools/selftest.py --keep     # 保留夹具目录，便于手工复现
+
+退出码：0 全绿；1 有用例不对。
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+TOOLS = Path(__file__).resolve().parent
+PY = sys.executable
+
+MINI_METRICS = """\
+settings:
+  pct_window: 60
+  min_obs: 20
+  alert_score: 85
+  systemic_count: 3
+  spark_days: 5
+  stale_warn_days: 5
+  stale_fail_days: 12
+  coverage_fail_gap: 0.15
+  coverage_warn_gap: 0.005
+
+markets:
+  fx:
+    name: 夹具市场
+    expect_coverage: 1.00
+    metrics:
+      - {key: fx_vix, label: VIX, raw: "cboe:VIX", w: 1.0}
+
+watchlist: []
+"""
+
+
+def make_fixture(dst: Path) -> Path:
+    """一个最小但合法的工程：每条判据都能在它上面跑出结果。"""
+    today = dt.date.today().isoformat()
+    for d in ("src", "generated", "deliver", "state", "doc", "tools"):
+        (dst / d).mkdir(parents=True, exist_ok=True)
+    (dst / "AGENTS.md").write_text("# 夹具工程\n", encoding="utf-8")
+    for d in ("src", "generated", "deliver", "state"):
+        (dst / d / "README.md").write_text(
+            f"# {d}/\n\n层契据：谁写、手改了会怎样、怎么重建。\n", encoding="utf-8"
+        )
+
+    (dst / "src" / "metrics.yaml").write_text(MINI_METRICS, encoding="utf-8")
+    (dst / "src" / "daily.py").write_text("# 夹具入口\n", encoding="utf-8")
+    (dst / "src" / "clean.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (dst / "tools" / "layout_check.py").write_text("# 夹具占位：账本点名要它存在\n",
+                                                   encoding="utf-8")
+
+    (dst / "doc" / "corrections.md").write_text(
+        "# 纠正账本\n\n| # | 日期 | 内容 | 固化形态 |\n|---|------|------|----------|\n"
+        "| 1 | 2026-01-01 | 夹具示例行 | G1（tools/layout_check.py） |\n",
+        encoding="utf-8",
+    )
+
+    # 累积状态库
+    conn = sqlite3.connect(str(dst / "state" / "ymarket.db"))
+    conn.executescript(
+        "CREATE TABLE obs(date TEXT, metric TEXT, value REAL, PRIMARY KEY(date,metric));"
+        "CREATE TABLE scores(date TEXT, market TEXT, score REAL, coverage REAL,"
+        " dims TEXT, PRIMARY KEY(date,market));"
+    )
+    conn.execute("INSERT INTO obs VALUES(?,?,?)", (today, "fx_vix", 20.0))
+    conn.execute("INSERT INTO scores VALUES(?,?,?,?,?)", (today, "fx", 55.0, 1.0, "fx_vix:55"))
+    conn.commit()
+    conn.close()
+
+    (dst / "generated" / "baseline.json").write_text(
+        json.dumps({"updated_at": today, "max_date": today, "total": 1,
+                    "rows": {"fx_vix": 1}}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    # 交付物 + 指纹
+    d = dst / "deliver" / today
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "report.md").write_text("# 夹具日报\n", encoding="utf-8")
+    sys.path.insert(0, str(TOOLS))
+    import gen_manifest  # noqa: PLC0415
+
+    gen_manifest.stamp(f"deliver/{today}/report.md", by="夹具生成脚本",
+                       inputs=["src/metrics.yaml"], root=dst)
+
+    # 口径锁：走真实代码路径生成，避免在夹具里重写一套哈希
+    subprocess.run([PY, str(TOOLS / "caliber_lock.py"), "--approve"],
+                   cwd=dst, capture_output=True, text=True, check=False)
+    return dst
+
+
+def _today(d: Path) -> str:
+    return dt.date.today().isoformat()
+
+
+# ── 每个变更只注入一处故障 ────────────────────────────
+def l1_break(d: Path) -> None:
+    shutil.rmtree(d / "generated")
+
+
+def l2_break(d: Path) -> None:
+    (d / "deliver" / "README.md").unlink()
+
+
+def l3_break(d: Path) -> None:
+    (d / "src" / "bad.py").write_text('open("out/x.md", "w")\n', encoding="utf-8")
+
+
+def g2_weight(d: Path) -> None:
+    p = d / "src" / "metrics.yaml"
+    p.write_text(p.read_text(encoding="utf-8").replace("w: 1.0", "w: 0.9"), encoding="utf-8")
+
+
+def g2_op(d: Path) -> None:
+    p = d / "src" / "metrics.yaml"
+    p.write_text(
+        p.read_text(encoding="utf-8").replace(
+            'raw: "cboe:VIX", w: 1.0}',
+            'raw: "cboe:VIX", w: 1.0, transform: {op: 不存在的算子}}',
+        ),
+        encoding="utf-8",
+    )
+
+
+def g2_expect(d: Path) -> None:
+    p = d / "src" / "metrics.yaml"
+    p.write_text(p.read_text(encoding="utf-8").replace("    expect_coverage: 1.00\n", ""),
+                 encoding="utf-8")
+
+
+def g3_stale(d: Path) -> None:
+    conn = sqlite3.connect(str(d / "state" / "ymarket.db"))
+    conn.execute("UPDATE obs SET date='2026-01-01'")
+    conn.execute("UPDATE scores SET date='2026-01-01'")
+    conn.commit()
+    conn.close()
+
+
+def g4_thin(d: Path) -> None:
+    conn = sqlite3.connect(str(d / "state" / "ymarket.db"))
+    conn.execute("UPDATE scores SET coverage=0.20")
+    conn.commit()
+    conn.close()
+
+
+def g5_drift(d: Path) -> None:
+    """改维度名：权重和仍是 1（G2 照样绿），但口径变了，必须由人认下。"""
+    p = d / "src" / "metrics.yaml"
+    p.write_text(
+        p.read_text(encoding="utf-8").replace("label: VIX", "label: VIX 改名了"),
+        encoding="utf-8",
+    )
+
+
+def g6_rewind(d: Path) -> None:
+    p = d / "generated" / "baseline.json"
+    b = json.loads(p.read_text(encoding="utf-8"))
+    b["max_date"] = "2099-01-01"
+    p.write_text(json.dumps(b, ensure_ascii=False), encoding="utf-8")
+
+
+def g6_shrink(d: Path) -> None:
+    p = d / "generated" / "baseline.json"
+    b = json.loads(p.read_text(encoding="utf-8"))
+    b["rows"] = {"fx_vix": 5}
+    p.write_text(json.dumps(b, ensure_ascii=False), encoding="utf-8")
+
+
+def g7_tamper(d: Path) -> None:
+    p = d / "deliver" / _today(d) / "report.md"
+    p.write_text(p.read_text(encoding="utf-8") + "手改一行\n", encoding="utf-8")
+
+
+def g7_upstream(d: Path) -> None:
+    p = d / "src" / "metrics.yaml"
+    p.write_text(p.read_text(encoding="utf-8") + "\n# 上游变了没重跑\n", encoding="utf-8")
+
+
+def g8_todo(d: Path) -> None:
+    p = d / "doc" / "corrections.md"
+    p.write_text(p.read_text(encoding="utf-8").replace(
+        "G1（tools/layout_check.py）", "待办"), encoding="utf-8")
+
+
+CASES: list[dict] = [
+    {"name": "G1 裸夹具绿", "tool": ["tools/layout_check.py", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G1 L1 缺生成层", "tool": ["tools/layout_check.py", "--strict"],
+     "mutate": l1_break, "exit": 1, "text": "L1"},
+    {"name": "G1 L2 缺层契据", "tool": ["tools/layout_check.py", "--strict"],
+     "mutate": l2_break, "exit": 1, "text": "L2"},
+    {"name": "G1 L3 路径字面量", "tool": ["tools/layout_check.py", "--strict"],
+     "mutate": l3_break, "exit": 1, "text": "L3"},
+
+    {"name": "G2 裸夹具绿", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G2 权重和不是 1", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": g2_weight, "exit": 1, "text": "G2-a"},
+    {"name": "G2 算子不存在", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": g2_op, "exit": 1, "text": "G2-c"},
+    {"name": "G2 缺覆盖率基线", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": g2_expect, "exit": 1, "text": "G2-f"},
+
+    {"name": "G3 裸夹具绿", "tool": ["tools/freshness_check.py", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G3 数据过期", "tool": ["tools/freshness_check.py", "--strict"],
+     "mutate": g3_stale, "exit": 1, "text": "G3"},
+
+    {"name": "G4 裸夹具绿", "tool": ["tools/coverage_check.py", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G4 覆盖率塌陷", "tool": ["tools/coverage_check.py", "--strict"],
+     "mutate": g4_thin, "exit": 1, "text": "G4"},
+
+    {"name": "G5 裸夹具绿", "tool": ["tools/caliber_lock.py", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G5 口径漂移", "tool": ["tools/caliber_lock.py", "--strict"],
+     "mutate": g5_drift, "exit": 1, "text": "G5"},
+
+    {"name": "G6 裸夹具绿", "tool": ["tools/state_check.py", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G6 日期回退", "tool": ["tools/state_check.py", "--strict"],
+     "mutate": g6_rewind, "exit": 1, "text": "G6-b"},
+    {"name": "G6 掉行", "tool": ["tools/state_check.py", "--strict"],
+     "mutate": g6_shrink, "exit": 1, "text": "G6-c"},
+
+    {"name": "G7 裸夹具绿", "tool": ["tools/gen_manifest.py", "--verify", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G7 交付物被手改", "tool": ["tools/gen_manifest.py", "--verify", "--strict"],
+     "mutate": g7_tamper, "exit": 1, "text": "G7-b"},
+    {"name": "G7 上游变了没重跑", "tool": ["tools/gen_manifest.py", "--verify", "--strict"],
+     "mutate": g7_upstream, "exit": 1, "text": "G7-c"},
+
+    {"name": "G8 裸夹具绿", "tool": ["tools/corrections_ledger.py"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G8 账本留待办", "tool": ["tools/corrections_ledger.py"],
+     "mutate": g8_todo, "exit": 1, "text": "G8"},
+]
+
+
+def run(cmd: list[str], cwd: Path) -> tuple[int, str]:
+    p = subprocess.run([PY, str(REPO / cmd[0]), *cmd[1:]],
+                       cwd=cwd, capture_output=True, text=True)
+    return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if "--list" in args:
+        for c in CASES:
+            print(f"  {c['name']}")
+        return 0
+    only = args[args.index("--case") + 1] if "--case" in args else None
+    keep = "--keep" in args
+
+    tmp = Path(tempfile.mkdtemp(prefix="selftest-"))
+    failures: list[str] = []
+    try:
+        for i, case in enumerate(CASES):
+            if only and only.lower() not in case["name"].lower():
+                continue
+            work = tmp / f"case{i}"
+            work.mkdir()
+            make_fixture(work)
+            if case["mutate"]:
+                case["mutate"](work)
+            code, out = run(case["tool"], work)
+            ok = code == case["exit"] and case["text"] in out
+            print(f"  {'✓' if ok else '✗'} {case['name']}"
+                  + ("" if ok else f" —— 期望 exit {case['exit']} 且含「{case['text']}」，"
+                                   f"实得 exit {code}"))
+            if not ok:
+                failures.append(case["name"])
+                print("    " + out.strip().replace("\n", "\n    ")[:700])
+    finally:
+        if keep:
+            print(f"夹具保留在 {tmp}")
+        else:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    if failures:
+        print(f"\n✗ 闸门回归 {len(failures)} 项不通过：{', '.join(failures)}")
+        return 1
+    print("\n✓ 闸门回归全部通过：每条判据都还在拦，没有一条被悄悄削弱")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

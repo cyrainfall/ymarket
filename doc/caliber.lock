@@ -1,0 +1,249 @@
+{
+  "approved_at": "2026-11-29 20:50:24",
+  "approved_by": "cyx",
+  "caliber": {
+    "markets": {
+      "cn": {
+        "expect_coverage": 0.4,
+        "metrics": [
+          {
+            "den": null,
+            "key": "cn_dt",
+            "label": "跌停及近跌停",
+            "num": null,
+            "op": "identity",
+            "raw": "em:limitdown",
+            "w": 0.25
+          },
+          {
+            "den": null,
+            "key": "cn_breadth",
+            "label": "下跌家数占比",
+            "num": null,
+            "op": "breadth",
+            "raw": "em:breadth",
+            "w": 0.25
+          },
+          {
+            "den": null,
+            "key": "cn_vol",
+            "label": "上证20日波动率",
+            "num": null,
+            "op": "vol20",
+            "raw": "em:1.000001",
+            "w": 0.2
+          },
+          {
+            "den": null,
+            "key": "cn_dd",
+            "label": "上证回撤60日",
+            "num": null,
+            "op": "dd60",
+            "raw": "em:1.000001",
+            "w": 0.2
+          },
+          {
+            "den": null,
+            "key": "cn_amp",
+            "label": "成交额放大倍数",
+            "num": null,
+            "op": "amount_amp",
+            "raw": null,
+            "w": 0.1
+          },
+          {
+            "den": null,
+            "key": "em_amount",
+            "label": "两市成交额",
+            "num": null,
+            "op": "identity",
+            "raw": "em:amount",
+            "w": 0.0
+          }
+        ],
+        "name": "A股"
+      },
+      "crypto": {
+        "expect_coverage": 1.0,
+        "metrics": [
+          {
+            "den": null,
+            "key": "cr_fng",
+            "label": "恐慌贪婪(反向)",
+            "num": null,
+            "op": "inv100",
+            "raw": "crypto:fng",
+            "w": 0.6
+          },
+          {
+            "den": null,
+            "key": "cr_vol",
+            "label": "BTC20日波动率",
+            "num": null,
+            "op": "vol20",
+            "raw": "kraken:XBTUSD",
+            "w": 0.4
+          }
+        ],
+        "name": "加密"
+      },
+      "hk": {
+        "expect_coverage": 1.0,
+        "metrics": [
+          {
+            "den": null,
+            "key": "hk_vol",
+            "label": "恒指20日波动率",
+            "num": null,
+            "op": "vol20",
+            "raw": "em:100.HSI",
+            "w": 0.5
+          },
+          {
+            "den": null,
+            "key": "hk_dd",
+            "label": "恒指回撤60日",
+            "num": null,
+            "op": "dd60",
+            "raw": "em:100.HSI",
+            "w": 0.5
+          }
+        ],
+        "name": "港股"
+      },
+      "jp": {
+        "expect_coverage": 1.0,
+        "metrics": [
+          {
+            "den": null,
+            "key": "jp_vol",
+            "label": "日经20日波动率",
+            "num": null,
+            "op": "vol20",
+            "raw": "em:100.N225",
+            "w": 0.5
+          },
+          {
+            "den": null,
+            "key": "jp_dd",
+            "label": "日经回撤60日",
+            "num": null,
+            "op": "dd60",
+            "raw": "em:100.N225",
+            "w": 0.5
+          }
+        ],
+        "name": "日股"
+      },
+      "us": {
+        "expect_coverage": 1.0,
+        "metrics": [
+          {
+            "den": null,
+            "key": "us_vix",
+            "label": "VIX",
+            "num": null,
+            "op": "identity",
+            "raw": "cboe:VIX",
+            "w": 0.22
+          },
+          {
+            "den": null,
+            "key": "us_vvix",
+            "label": "VVIX",
+            "num": null,
+            "op": "identity",
+            "raw": "cboe:VVIX",
+            "w": 0.13
+          },
+          {
+            "den": null,
+            "key": "us_skew",
+            "label": "SKEW",
+            "num": null,
+            "op": "identity",
+            "raw": "cboe:SKEW",
+            "w": 0.13
+          },
+          {
+            "den": "cboe:VIX3M",
+            "key": "us_vts",
+            "label": "VIX/VIX3M",
+            "num": "cboe:VIX",
+            "op": "ratio",
+            "raw": null,
+            "w": 0.17
+          },
+          {
+            "den": null,
+            "key": "us_move",
+            "label": "MOVE",
+            "num": null,
+            "op": "identity",
+            "raw": "yahoo:^MOVE",
+            "w": 0.12
+          },
+          {
+            "den": null,
+            "key": "us_dd",
+            "label": "标普回撤60日",
+            "num": null,
+            "op": "dd60",
+            "raw": "em:100.SPX",
+            "w": 0.13
+          },
+          {
+            "den": null,
+            "key": "us_vol",
+            "label": "标普20日波动率",
+            "num": null,
+            "op": "vol20",
+            "raw": "em:100.SPX",
+            "w": 0.1
+          }
+        ],
+        "name": "美股"
+      }
+    },
+    "settings": {
+      "alert_score": 85,
+      "min_obs": 60,
+      "pct_window": 756,
+      "systemic_count": 3
+    },
+    "watchlist": [
+      {
+        "key": "w_tnx",
+        "label": "10Y美债收益率",
+        "raw": "yahoo:^TNX"
+      },
+      {
+        "key": "w_gold",
+        "label": "黄金",
+        "raw": "em:101.GC00Y"
+      },
+      {
+        "key": "w_dxy",
+        "label": "美元指数",
+        "raw": "em:100.UDI"
+      },
+      {
+        "key": "w_jpy",
+        "label": "美元日元",
+        "raw": "em:119.USDJPY"
+      },
+      {
+        "key": "w_vxeem",
+        "label": "新兴市场波指",
+        "raw": "cboe:VXEEM"
+      },
+      {
+        "key": "w_hy",
+        "label": "高收益债利差",
+        "raw": "fred:BAMLH0A0HYM2"
+      }
+    ]
+  },
+  "hash": "db8032bd7719fe0550cc1ae66655bbe41abce6d9546b24450254913bd59c7ca5",
+  "note": "由 make caliber-approve 写入；改 metrics.yaml 后必须重新确认"
+}

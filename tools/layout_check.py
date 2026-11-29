@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""layout_check.py — 三层边界闸门（G1）。第一条闸门的范本。
+
+判三件事：
+  L1  四个层目录各就各位（src / generated / deliver / state）
+  L2  每层有一份 README.md 层契据（谁写、手改了会怎样、怎么重建）
+  L3  src/ 里的代码不许写路径字面量（必须走 tools/paths.py）
+
+为什么 L3 重要：路径字面量是布局漂移的唯一入口。允许 `open("out/x.md")`
+就等于允许下一个人把交付物写到只有他记得的地方，闸门还在读旧位置。
+
+它判不了：目录里内容对不对、文件属于哪一层是否合理——那要人看。
+它只判「东西在不在它声明的层里、层有没有契据」。
+
+用法：
+    python3 tools/layout_check.py            # 报告模式
+    python3 tools/layout_check.py --strict   # 失败返回 1（接进 make readonly）
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import paths  # noqa: E402
+
+LAYERS = (
+    ("源", paths.SRC),
+    ("生成", paths.GEN),
+    ("交付", paths.DELIVER),
+    ("累积状态", paths.STATE),
+)
+
+# 只在「真的做 IO」的调用里查字面量，避免误伤用户可见文案。
+IO_CALL = re.compile(r"""\b(open|Path|connect|makedirs?|read_text|write_text)\(\s*[fr]?["']([^"']+)["']""")
+LEAK = re.compile(r"(^|/)(src|state|deliver|generated|out|data)/")
+
+
+def check() -> list[str]:
+    errs: list[str] = []
+
+    # L1 目录边界
+    for label, d in LAYERS:
+        if not d.is_dir():
+            errs.append(
+                f"✗ L1 目录边界：{label}层 {d.name}/ 不存在 —— "
+                f"要么 mkdir 补上，要么改 tools/paths.py；别在别的脚本里写路径字面量绕过"
+            )
+
+    # L2 层契据
+    for label, d in LAYERS:
+        if d.is_dir() and not (d / "README.md").is_file():
+            errs.append(
+                f"✗ L2 层契据：{d.name}/README.md 缺失 —— 补一份，写清这层谁写、"
+                f"手改了会怎样、怎么重建；没有契据的层，下个 agent 就把手改当合法操作"
+            )
+
+    # L3 路径字面量
+    if paths.SRC.is_dir():
+        for py in sorted(paths.SRC.rglob("*.py")):
+            try:
+                text = py.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if line.lstrip().startswith("#"):
+                    continue
+                for m in IO_CALL.finditer(line):
+                    literal = m.group(2)
+                    if LEAK.search(literal):
+                        rel = py.relative_to(paths.ROOT)
+                        errs.append(
+                            f"✗ L3 路径字面量：{rel}:{lineno} 里出现 {literal!r} —— "
+                            f"从 tools/paths.py 取路径（例如 paths.DELIVER / paths.DB）；"
+                            f"布局只能有一个答案"
+                        )
+    return errs
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--strict", action="store_true", help="有失败即返回 1")
+    args = ap.parse_args()
+    errs = check()
+    if errs:
+        print("\n".join(errs))
+        return 1 if args.strict else 0
+    print("✓ G1 三层边界成立（目录各就各位、契据齐全、src/ 里没有路径字面量）")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

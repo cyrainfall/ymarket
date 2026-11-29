@@ -1,0 +1,29 @@
+{
+  "max_date": "2026-11-29",
+  "note": "由 make verify-all 在所有闸门通过后刷新；不要在别的脚本里写它",
+  "rows": {
+    "cn_breadth": 1,
+    "cn_dd": 8773,
+    "cn_dt": 1,
+    "cn_vol": 8753,
+    "cr_fng": 3220,
+    "cr_vol": 701,
+    "em_amount": 1,
+    "hk_dd": 9017,
+    "hk_vol": 8997,
+    "jp_dd": 9724,
+    "jp_vol": 9704,
+    "us_dd": 10187,
+    "us_skew": 9279,
+    "us_vix": 9326,
+    "us_vol": 10167,
+    "us_vts": 4325,
+    "us_vvix": 5156,
+    "w_dxy": 10482,
+    "w_gold": 9326,
+    "w_jpy": 8992,
+    "w_vxeem": 3946
+  },
+  "total": 140078,
+  "updated_at": "2026-11-29 20:50:48"
+}

@@ -1,0 +1,345 @@
+"""存储 + 分位 + 评分。所有持久化都是"长格式原始值"，分数每次重算。"""
+from __future__ import annotations
+
+import datetime as dt
+import math
+import sqlite3
+import statistics
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+import yaml
+
+Series = List[Tuple[str, float]]
+
+# ------------------------------------------------------------------ 配置
+def load_config(path: str = "metrics.yaml") -> dict:
+    with open(path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+# ------------------------------------------------------------------ 存储
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS obs (
+    date   TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    value  REAL NOT NULL,
+    PRIMARY KEY (date, metric)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_metric ON obs(metric, date);
+
+CREATE TABLE IF NOT EXISTS scores (
+    date     TEXT NOT NULL,
+    market   TEXT NOT NULL,
+    score    REAL,
+    coverage REAL,
+    dims     TEXT,
+    PRIMARY KEY (date, market)
+);
+"""
+
+
+def connect(db_path: str) -> sqlite3.Connection:
+    """db 路径由 tools/paths.py 给出，本模块不猜布局。"""
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    conn.executescript(SCHEMA)
+    return conn
+
+
+def upsert_series(conn: sqlite3.Connection, metric: str, series: Series) -> int:
+    rows = [(d, metric, v) for d, v in series if v is not None and math.isfinite(v)]
+    if not rows:
+        return 0
+    conn.executemany(
+        "INSERT INTO obs(date,metric,value) VALUES(?,?,?) "
+        "ON CONFLICT(date,metric) DO UPDATE SET value=excluded.value",
+        rows,
+    )
+    return len(rows)
+
+
+def load_obs(conn: sqlite3.Connection) -> Dict[str, Series]:
+    out: Dict[str, Series] = {}
+    for metric, date, value in conn.execute(
+        "SELECT metric, date, value FROM obs ORDER BY metric, date"
+    ):
+        out.setdefault(metric, []).append((date, float(value)))
+    return out
+
+
+# ------------------------------------------------------------------ 变换
+def realized_vol(series: Series, n: int = 20) -> Series:
+    dates = [d for d, _ in series]
+    closes = [v for _, v in series]
+    rets: List[float] = []
+    for i in range(1, len(closes)):
+        rets.append(math.log(closes[i] / closes[i - 1]) if closes[i - 1] > 0 and closes[i] > 0 else 0.0)
+    out: Series = []
+    for i in range(n - 1, len(rets)):
+        w = rets[i - n + 1 : i + 1]
+        out.append((dates[i + 1], statistics.pstdev(w) * math.sqrt(252) * 100.0))
+    return out
+
+
+def drawdown(series: Series, n: int = 60) -> Series:
+    out: Series = []
+    closes = [v for _, v in series]
+    for i, (d, c) in enumerate(series):
+        window = closes[max(0, i - n + 1) : i + 1]
+        peak = max(window)
+        out.append((d, -(c / peak - 1.0) * 100.0 if peak > 0 else 0.0))
+    return out
+
+
+def _as_dict(series: Series) -> Dict[str, float]:
+    return {d: v for d, v in series}
+
+
+def apply_transform(metric: dict, raw: Dict[str, Series], obs: Dict[str, Series]) -> Series:
+    t = metric.get("transform") or {}
+    op = t.get("op", "identity")
+
+    if op == "identity":
+        return raw.get(metric.get("raw", ""), [])
+
+    if op == "ratio":
+        a = _as_dict(raw.get(t["num"], []))
+        b = _as_dict(raw.get(t["den"], []))
+        mult = float(t.get("mult", 1.0))
+        return sorted((d, a[d] / b[d] * mult) for d in a if d in b and b[d])
+
+    if op == "vol20":
+        return realized_vol(raw.get(metric.get("raw", ""), []))
+
+    if op == "dd60":
+        return drawdown(raw.get(metric.get("raw", ""), []))
+
+    if op == "inv100":
+        return [(d, 100.0 - v) for d, v in raw.get(metric.get("raw", ""), [])]
+
+    if op == "breadth":
+        return raw.get("em:breadth", [])
+
+    if op == "amount_amp":
+        today = raw.get("em:amount", [])
+        if not today:
+            return []
+        hist = obs.get("em_amount", [])
+        d0, v0 = today[-1]
+        prev = [v for d, v in hist if d < d0][-60:]
+        if len(prev) < 20:
+            return []  # 历史不足，先攒样本
+        base = statistics.mean(prev)
+        return [(d0, v0 / base)] if base else []
+
+    raise ValueError(f"unknown transform op: {op}")
+
+
+def metadata(cfg: dict) -> Dict[str, dict]:
+    """把 cfg 摊平成 key -> metric 描述。不依赖任何数据。"""
+    meta: Dict[str, dict] = {}
+    for mkey, m in cfg["markets"].items():
+        for metric in m["metrics"]:
+            metric = dict(metric)
+            metric["market"] = mkey
+            metric["market_name"] = m["name"]
+            meta[metric["key"]] = metric
+    for metric in cfg.get("watchlist", []):
+        metric = dict(metric)
+        metric["market"] = "_watch"
+        metric["market_name"] = "跨资产"
+        meta[metric["key"]] = metric
+    return meta
+
+
+def build_metrics(cfg: dict, raw: Dict[str, Series], obs: Dict[str, Series]):
+    """返回 (metric_series, meta, notes)。metric_series: key -> Series"""
+    meta = metadata(cfg)
+    series: Dict[str, Series] = {}
+    notes: List[str] = []
+    for key, metric in meta.items():
+        try:
+            s = apply_transform(metric, raw, obs)
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"{key} transform 失败: {e}")
+            s = []
+        if s:
+            series[key] = s
+        else:
+            notes.append(f"{metric['label']}（{key}）无数据")
+    return series, meta, notes
+
+
+# ------------------------------------------------------------------ 分位
+def pct_rank(hist: List[float], value: float, window: int, min_obs: int) -> Optional[float]:
+    h = hist[-window:]
+    if len(h) < min_obs:
+        return None
+    return 100.0 * sum(1 for x in h if x <= value) / len(h)
+
+
+def latest_on(series: Series, date: str) -> Optional[Tuple[str, float]]:
+    found = None
+    for d, v in series:
+        if d <= date:
+            found = (d, v)
+        else:
+            break
+    return found
+
+
+# ------------------------------------------------------------------ 评分
+BANDS = [
+    (0, 40, "平静", "#2e9e6b"),
+    (40, 60, "中性", "#6b7a8f"),
+    (60, 75, "偏谨慎", "#c9a227"),
+    (75, 85, "紧张", "#e07b39"),
+    (85, 93, "恐慌", "#d64545"),
+    (93, 101, "极度恐慌", "#8e1b1b"),
+]
+
+
+def band_of(score: Optional[float]) -> Tuple[str, str]:
+    if score is None:
+        return "无数据", "#9aa4b2"
+    for lo, hi, name, color in BANDS:
+        if lo <= score < hi:
+            return name, color
+    return "极度恐慌", "#8e1b1b"
+
+
+def score_all(cfg: dict, series: Dict[str, Series], meta: Dict[str, dict]) -> dict:
+    """对一个日期集合算分。返回 {date: {market: {...}, ...}, ...}
+
+    每次调用都对 cfg["markets"] 全量算，日期取"任何市场有数据"的最近 N 天。
+    """
+    st = cfg["settings"]
+    window, min_obs = st["pct_window"], st["min_obs"]
+
+    all_dates = sorted({d for key, s in series.items() if key in meta for d, _ in s})
+    if not all_dates:
+        return {}
+    # 只取"稠密序列"（>=252 个观测）的日期，避免加密日更/快照日把周末也算进来
+    dense = sorted({d for s in series.values() if len(s) >= 252 for d, _ in s})
+    base = dense if dense else all_dates
+    target_dates = base[-int(st.get("spark_days", 90)) :]
+
+    result: Dict[str, dict] = {}
+    for date in target_dates:
+        per_market: Dict[str, dict] = {}
+        for mkey, mcfg in cfg["markets"].items():
+            num = 0.0
+            den = 0.0
+            dims = []
+            for metric in mcfg["metrics"]:
+                w = float(metric.get("w", 0))
+                if w <= 0:
+                    continue
+                s = series.get(metric["key"])
+                if not s:
+                    continue
+                hit = latest_on(s, date)
+                if not hit:
+                    continue
+                asof, value = hit
+                hist = [v for d, v in s if d <= asof]
+                p = pct_rank(hist, value, window, min_obs)
+                if p is None:
+                    dims.append(
+                        {"key": metric["key"], "label": metric["label"], "value": value,
+                         "asof": asof, "pctile": None, "w": w}
+                    )
+                    continue
+                num += w * p
+                den += w
+                dims.append(
+                    {"key": metric["key"], "label": metric["label"], "value": value,
+                     "asof": asof, "pctile": p, "w": w}
+                )
+            score = (num / den) if den > 0 else None
+            per_market[mkey] = {
+                "score": score,
+                "coverage": den,
+                "dims": dims,
+                "band": band_of(score)[0],
+                "color": band_of(score)[1],
+            }
+        result[date] = per_market
+    return result
+
+
+def save_scores(conn: sqlite3.Connection, scored: dict) -> None:
+    rows = []
+    for date, per_market in scored.items():
+        for mkey, v in per_market.items():
+            dims = ",".join(
+                f"{d['key']}:{'' if d['pctile'] is None else round(d['pctile'])}"
+                for d in v["dims"]
+            )
+            rows.append((date, mkey, v["score"], v["coverage"], dims))
+    conn.executemany(
+        "INSERT INTO scores(date,market,score,coverage,dims) VALUES(?,?,?,?,?) "
+        "ON CONFLICT(date,market) DO UPDATE SET score=excluded.score,"
+        "coverage=excluded.coverage,dims=excluded.dims",
+        rows,
+    )
+
+
+def load_score_history(conn: sqlite3.Connection) -> Dict[str, Series]:
+    out: Dict[str, Series] = {}
+    for market, date, score in conn.execute(
+        "SELECT market, date, score FROM scores WHERE score IS NOT NULL ORDER BY market, date"
+    ):
+        out.setdefault(market, []).append((date, float(score)))
+    return out
+
+
+# ------------------------------------------------------------------ 跨市场
+def contagion(today: dict, cfg: dict) -> dict:
+    st = cfg["settings"]
+    alert = float(st["alert_score"])
+    scored = [(k, v["score"]) for k, v in today.items() if v["score"] is not None]
+    hot = [k for k, s in scored if s >= alert]
+    elevated = [k for k, s in scored if s >= 60]
+    n = len(scored)
+    if not hot:
+        level = "无共振"
+    elif len(hot) < int(st["systemic_count"]):
+        level = "局部恐慌"
+    else:
+        level = "系统性恐慌"
+    return {
+        "hot": hot,
+        "elevated": elevated,
+        "n": n,
+        "level": level,
+        "avg": statistics.mean([s for _, s in scored]) if scored else None,
+        "max": max((s for _, s in scored), default=None),
+    }
+
+
+def sync_ratio(history: Dict[str, Series], days: int = 20) -> Optional[float]:
+    """过去 N 天内，各市场恐慌分变化方向的一致率（0-100）。"""
+    changes = []
+    for market, s in history.items():
+        recent = s[-days:]
+        if len(recent) < 3:
+            continue
+        ch = recent[-1][1] - recent[0][1]
+        changes.append(ch)
+    if len(changes) < 2:
+        return None
+    ups = sum(1 for c in changes if c > 0)
+    downs = sum(1 for c in changes if c < 0)
+    return 100.0 * max(ups, downs) / len(changes)
+
+
+def asof_by_market(today: dict) -> Dict[str, str]:
+    """每个市场当前分数的数据截至日（取其最新维度值）。"""
+    out: Dict[str, str] = {}
+    for mkey, v in (today or {}).items():
+        ds = [d["asof"] for d in (v.get("dims") or []) if d.get("asof")]
+        if ds:
+            out[mkey] = max(ds)
+    return out

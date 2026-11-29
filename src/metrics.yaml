@@ -1,0 +1,84 @@
+# ymarket —— 每日市场恐慌监控配置
+#
+# 设计：只存原始值 + 算滚动分位，分数是派生物。
+# w 权重相加为 1.0；w: 0 表示"只入库存史、不计分"（helper 指标）。
+#
+# 支持的 transform:
+#   op: identity   （默认，直接用 raw 序列）
+#   op: ratio      num / den * mult
+#   op: vol20      raw 为收盘价序列 → 20 日已实现波动率（年化 %）
+#   op: dd60       raw 为收盘价序列 → 距 60 日最高点的回撤（%）
+#   op: breadth    raw 为 em:up / em:down → 下跌家数占比（%）
+#   op: amount_amp raw 为当日两市成交额 → 相对前 60 日均值的放大倍数
+#   op: inv100     100 - x（用于把"贪婪分"翻转成"恐慌分"）
+
+settings:
+  pct_window: 756        # 主分位窗口（交易日 ≈ 3 年）
+  min_obs: 60            # 少于这么多样本不出分位
+  alert_score: 85        # 单市场告警线（分位）
+  systemic_count: 3      # 几个市场同时 >= alert_score 算"系统性"
+  spark_days: 90         # 仪表盘/日报里画多少天的分位曲线
+  # G3 新鲜度：某市场最新数据距今天超过 warn 天提醒、超过 fail 天报错
+  stale_warn_days: 5
+  stale_fail_days: 12
+  # G4 覆盖率：实际 coverage 比 expect_coverage 低出这个幅度就让 verify 红
+  coverage_fail_gap: 0.15
+  coverage_warn_gap: 0.005
+
+markets:
+  us:
+    name: 美股
+    expect_coverage: 1.00      # 7 个维度都在，任何一个掉线就该被看见
+    metrics:
+      - {key: us_vix,   label: VIX,            raw: "cboe:VIX",   w: 0.22}
+      - {key: us_vvix,  label: VVIX,           raw: "cboe:VVIX",  w: 0.13}
+      - {key: us_skew,  label: SKEW,           raw: "cboe:SKEW",  w: 0.13}
+      - {key: us_vts,   label: VIX/VIX3M,      w: 0.17,
+         transform: {op: ratio, num: "cboe:VIX", den: "cboe:VIX3M", mult: 1.0}}
+      - {key: us_move,  label: MOVE,           raw: "yahoo:^MOVE", w: 0.12}
+      - {key: us_dd,    label: 标普回撤60日,    raw: "em:100.SPX", w: 0.13, transform: {op: dd60}}
+      - {key: us_vol,   label: 标普20日波动率,  raw: "em:100.SPX", w: 0.10, transform: {op: vol20}}
+
+  cn:
+    name: A股
+    # 跌停家数/下跌占比/成交额放大没有历史接口，只能每天攒；跑满 60 个交易日后
+    # 应改成 0.85（成交额放大需要 20 个样本）。改这里等于认下新的覆盖率基线。
+    expect_coverage: 0.40
+    metrics:
+      - {key: cn_dt,    label: 跌停及近跌停,     raw: "em:limitdown", w: 0.25}
+      - {key: cn_breadth, label: 下跌家数占比,   w: 0.25, transform: {op: breadth}, raw: "em:breadth"}
+      - {key: cn_vol,   label: 上证20日波动率,   raw: "em:1.000001", w: 0.20, transform: {op: vol20}}
+      - {key: cn_dd,    label: 上证回撤60日,     raw: "em:1.000001", w: 0.20, transform: {op: dd60}}
+      - {key: cn_amp,   label: 成交额放大倍数,   w: 0.10, transform: {op: amount_amp}}
+      # helper：只存史，不计分；供 cn_amp 计算
+      - {key: em_amount, label: 两市成交额, w: 0.0, hidden: true, raw: "em:amount"}
+
+  hk:
+    name: 港股
+    expect_coverage: 1.00
+    metrics:
+      - {key: hk_vol, label: 恒指20日波动率, raw: "em:100.HSI",  w: 0.50, transform: {op: vol20}}
+      - {key: hk_dd,  label: 恒指回撤60日,   raw: "em:100.HSI",  w: 0.50, transform: {op: dd60}}
+
+  jp:
+    name: 日股
+    expect_coverage: 1.00
+    metrics:
+      - {key: jp_vol, label: 日经20日波动率, raw: "em:100.N225", w: 0.50, transform: {op: vol20}}
+      - {key: jp_dd,  label: 日经回撤60日,   raw: "em:100.N225", w: 0.50, transform: {op: dd60}}
+
+  crypto:
+    name: 加密
+    expect_coverage: 1.00
+    metrics:
+      - {key: cr_fng, label: 恐慌贪婪(反向), raw: "crypto:fng", w: 0.60, transform: {op: inv100}}
+      - {key: cr_vol, label: BTC20日波动率,  raw: "kraken:XBTUSD", w: 0.40, transform: {op: vol20}}
+
+# 只观察、不计分。用来判断"恐慌是否已经溢出到别的资产"。
+watchlist:
+  - {key: w_tnx,  label: 10Y美债收益率, raw: "yahoo:^TNX"}
+  - {key: w_gold, label: 黄金,          raw: "em:101.GC00Y"}
+  - {key: w_dxy,  label: 美元指数,      raw: "em:100.UDI"}
+  - {key: w_jpy,  label: 美元日元,      raw: "em:119.USDJPY"}
+  - {key: w_vxeem, label: 新兴市场波指, raw: "cboe:VXEEM"}
+  - {key: w_hy,   label: 高收益债利差,  raw: "fred:BAMLH0A0HYM2"}   # 需 FRED_API_KEY，缺失自动跳过

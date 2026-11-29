@@ -1,0 +1,69 @@
+# ymarket
+
+每日市场恐慌监控。把 5 个市场的恐慌程度压成 **0–100 的历史分位分**，产出
+Markdown 日报 + 自包含 HTML 仪表盘 + 一段推到聊天的摘要。
+
+> 本文件只放结构与入口。**行为规则不写在这里**——每条规则必须落在 `tools/*_check.py`
+> （可执行、有红绿回归）；这里只登记「哪条规则在哪条闸门」。
+> 散文约束等于没有约束：写十句「记得 X」，漏做不会有任何东西报错。
+
+## 四层（三层 + 一份累积状态）
+
+| 层 | 位置 | 谁写 | 手改 | 重建方式 |
+|---|---|---|---|---|
+| 源 | `src/` | 人 | ✅ | 就是它本身 |
+| 生成 | `generated/` | 脚本 | ❌ | `make build` / `make verify-all` |
+| 交付 | `deliver/` | `src/daily.py` | ❌ 指纹会红 | `make rebuild` |
+| 累积状态 | `state/` | 数据源 | ❌ **删了就没了** | **不可重建** |
+
+`state/` 不在模板的三层里，这是有意的例外：`ymarket.db` 里的 A股 跌停家数、
+下跌家数占比、成交额放大只能一天一天往前攒，CBOE 的历史随时能重下，这些补不回来。
+例外被 `G6 状态单调性` 明确看守，不是默认放行。
+
+布局的唯一答案在 `tools/paths.py`；`src/` 里禁止路径字面量（`G1-L3` 会红）。
+
+## 命令
+
+```bash
+make help          # 全部命令
+make build         # 重新采集 + 生成交付物（联网，1-2 分钟）
+make rebuild       # 不联网重渲染（改样式/文案后用，秒级）
+make verify        # 推送前必须过
+make verify-all    # 全绿 + 刷新状态基线
+```
+
+改东西的正确循环：改 `src/` → `make rebuild` → `make verify`。
+需要人拍板的只有口径变更（`make caliber-approve`），日常推送全自动。
+
+## 规则 → 闸门
+
+| # | 规则 | 闸门 | 挂在 |
+|---|---|---|---|
+| G1 | 四层各就各位、层契据齐全、`src/` 无路径字面量 | `tools/layout_check.py` | `make readonly` |
+| G2 | 权重和=1、key 唯一、算子与数据源可解析、覆盖率基线齐全 | `tools/config_check.py` | `make readonly` |
+| G3 | 每个市场都有近期观测（源没死成缓存） | `tools/freshness_check.py` | `make chain` |
+| G4 | 分数覆盖率不低于该市场声明的基线 | `tools/coverage_check.py` | `make chain` |
+| G5 | 口径变更必须由人认下（lock 入 git） | `tools/caliber_lock.py` | `make readonly` |
+| G6 | 累积状态不许回退、不许掉行 | `tools/state_check.py` | `make chain` |
+| G7 | 交付物没被手改、上游变了必重跑 | `tools/gen_manifest.py` | `make chain` |
+| G8 | 纠正必须交代固化形态 | `tools/corrections_ledger.py` | `make check-ledger` |
+
+新增规则时：写 checker → 挂进上表某一行 → `tools/selftest.py` 加红绿用例 → 本表加一行。
+
+## 纠正的固化路径
+
+agent（或人）犯错被纠正之后，当场四件事：
+
+1. `doc/corrections.md` 记一行（发生了什么 + 固化形态）。
+2. 能机械判 → 写/改 checker；判不了 → 写「文档：<落在哪，为什么判不了>」。
+3. 挂闸门位置（readonly / chain / verify）。
+4. `tools/selftest.py` 加红绿用例。
+
+「写散文是请求，写检查器是强制。」
+
+## 往深看
+
+- `doc/MAP.md` — 工作区地图与**结构债**（债不明写，下个 agent 就当模式照抄）
+- `doc/corrections.md` — 纠正账本
+- `doc/caliber.lock` — 当前被认下的口径
+- `README.md` — 给看数据的人：指标口径、数据源为什么这么选

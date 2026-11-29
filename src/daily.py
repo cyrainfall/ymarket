@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""ymarket 每日入口。
+
+  python3 src/daily.py              # 采集 + 算分 + 出交付物
+  python3 src/daily.py --no-fetch   # 不联网，用库里已有数据重渲染（改样式时用）
+  python3 src/daily.py --date 2026-11-27
+
+产物（路径全部来自 tools/paths.py，本文件不写任何路径字面量）：
+  deliver/<date>/report.md       Markdown 日报
+  deliver/<date>/dashboard.html  自包含 HTML 仪表盘
+  deliver/<date>/digest.txt      推送到聊天的那段摘要
+  deliver/latest -> <date>       最新一期的软链
+  generated/archive/<date>.csv   每日归档（进 git，可 diff 可审计）
+
+每次成功渲染都会给交付物盖指纹（tools/gen_manifest.py），手改即红。
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import json
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# 交付物的"上游"：改了这些就必须重跑，否则 deliver 与源不一致。
+# 刻意不含 state/ymarket.db —— 它每次运行都会变，纳入指纹只会制造噪音；
+# 数据库的完整性由 G3（新鲜度）和 G6（状态单调性）两条闸门盯着。
+MANIFEST_INPUTS = [
+    "src/metrics.yaml",
+    "src/daily.py",
+    "src/ymarket/core.py",
+    "src/ymarket/report.py",
+    "src/ymarket/dashboard.py",
+    "src/ymarket/sources.py",
+]
+
+
+def bootstrap():
+    """把 cwd 钉在项目根，再 import 布局与业务代码。"""
+    os.chdir(ROOT)
+    sys.path.insert(0, str(ROOT / "src"))
+    sys.path.insert(0, str(ROOT / "tools"))
+    import paths  # noqa: PLC0415
+
+    return paths
+
+
+def write_archive(paths, conn, date: str) -> Path:
+    """把当天所有指标值与分数落成一张可 diff 的 CSV。"""
+    p = paths.archive_path(date)
+    rows = []
+    for metric, value in conn.execute(
+        "SELECT metric, value FROM obs WHERE date=? ORDER BY metric", (date,)
+    ):
+        rows.append((date, "metric", metric, f"{value:.6g}"))
+    for market, score, cov in conn.execute(
+        "SELECT market, score, coverage FROM scores WHERE date=? ORDER BY market", (date,)
+    ):
+        if score is not None:
+            rows.append((date, "score", market, f"{score:.2f}"))
+            rows.append((date, "coverage", market, f"{cov:.2f}"))
+    with p.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["date", "kind", "key", "value"])
+        w.writerows(rows)
+    return p
+
+
+def link_latest(paths, date: str) -> None:
+    link = paths.DELIVER / "latest"
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    link.symlink_to(date, target_is_directory=True)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="每日市场恐慌监控")
+    ap.add_argument("--no-fetch", action="store_true", help="不联网，用本地库重渲染")
+    ap.add_argument("--date", default=None, help="报告日期（默认取最新数据日）")
+    ap.add_argument("--quiet", action="store_true")
+    args = ap.parse_args()
+
+    paths = bootstrap()
+    from ymarket import core, dashboard, report, sources  # noqa: PLC0415
+
+    log = (lambda *a: None) if args.quiet else print
+
+    paths.ensure_runtime_dirs()
+    cfg = core.load_config(str(paths.METRICS))
+    conn = core.connect(str(paths.DB))
+    obs = core.load_obs(conn)
+
+    raw, status, notes = {}, {}, []
+
+    if args.no_fetch:
+        series, meta = dict(obs), core.metadata(cfg)
+        status = {"cache": f"ok 本地库 {len(obs)} 个序列（--no-fetch）"}
+    else:
+        log("→ 采集")
+        raw, status = sources.collect(
+            sources.needed_raw_keys(cfg), log=log, cache_dir=str(paths.CACHE)
+        )
+
+        # 两遍：第一遍把当日快照指标（成交额）落库，第二遍才能算依赖历史的放大倍数
+        series, meta, notes = core.build_metrics(cfg, raw, obs)
+        for key, s in series.items():
+            core.upsert_series(conn, key, s)
+        conn.commit()
+
+        obs = core.load_obs(conn)
+        series, meta, notes = core.build_metrics(cfg, raw, obs)
+        for key, s in series.items():
+            core.upsert_series(conn, key, s)
+        conn.commit()
+        obs = core.load_obs(conn)
+
+        try:
+            snapshot = paths.RAW / f"{dt.date.today().isoformat()}.json"
+            snapshot.write_text(
+                json.dumps({"status": status,
+                            "series": {k: v[-120:] for k, v in raw.items()}},
+                           ensure_ascii=False),
+                encoding="utf-8",
+            )
+        except Exception as e:  # noqa: BLE001
+            log(f"  (原始快照未写入: {e})")
+
+    dates = sorted({d for s in series.values() for d, _ in s})
+    date = args.date or (dates[-1] if dates else dt.date.today().isoformat())
+
+    log("→ 算分")
+    scored = core.score_all(cfg, series, meta)
+    core.save_scores(conn, scored)
+    conn.commit()
+    history = core.load_score_history(conn)
+
+    log("→ 渲染")
+    md = report.build_report(cfg, meta, series, scored, date, status, notes, history)
+    digest = report.build_digest(cfg, series, scored, date, status, history)
+    page = dashboard.build_dashboard(cfg, series, scored, date, status, notes, history)
+
+    out = paths.deliver_dir(date)
+    out.mkdir(parents=True, exist_ok=True)
+    paths.report_path(date).write_text(md, encoding="utf-8")
+    paths.dashboard_path(date).write_text(page, encoding="utf-8")
+    paths.digest_path(date).write_text(digest + "\n", encoding="utf-8")
+    link_latest(paths, date)
+    archive = write_archive(paths, conn, date)
+
+    log("→ 盖指纹")
+    import gen_manifest  # noqa: PLC0415
+    for rel in (f"deliver/{date}/report.md",
+                f"deliver/{date}/dashboard.html",
+                f"deliver/{date}/digest.txt"):
+        gen_manifest.stamp(rel, by="src/daily.py", inputs=MANIFEST_INPUTS, root=ROOT)
+
+    if not args.quiet:
+        print()
+    print(digest)
+    if not args.quiet:
+        print()
+        print(f"日报    {paths.report_path(date)}")
+        print(f"仪表盘  {paths.dashboard_path(date)}")
+        print(f"归档    {archive}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

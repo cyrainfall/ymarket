@@ -1,0 +1,419 @@
+"""数据采集层：只负责"把一个原始序列拿回来"，不做任何指标计算。
+
+统一契约：返回 {raw_key: [(iso_date, float), ...]}，日期升序，缺失值已剔除。
+
+源选择的原则是"稳定性优先"：
+  cboe:   CBOE 官方 CSV，日更、无 key、历史回到 1990（波动率类首选）
+  em:     东方财富 kline，全历史、无限流（指数/商品/外汇首选）
+  kraken: 加密现货日线，无 key（BTC 波动率）
+  yahoo:  只留东财没有的少数指标（MOVE、10Y），且限速 + 熔断 + 磁盘缓存
+  crypto: alternative.me 恐惧贪婪指数
+  fred:   需 FRED_API_KEY，缺失自动跳过
+
+单个源失败不抛异常：优先降级到磁盘缓存（标记 STALE），否则记 FAIL。
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import time
+from typing import Callable, Dict, List, Optional, Tuple
+
+import requests
+
+Series = List[Tuple[str, float]]
+
+UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+_session = requests.Session()
+_session.headers.update({"User-Agent": UA, "Accept": "*/*"})
+
+EM_UT = "fa5fd1943c7b386f172d6893dbfba10b"
+CACHE_DIR = os.path.join("data", "cache")
+
+
+def http_get(url: str, params: dict = None, tries: int = 3, timeout: int = 20) -> requests.Response:
+    last = None
+    for i in range(tries):
+        try:
+            r = _session.get(url, params=params, timeout=timeout)
+            if r.status_code == 200:
+                return r
+            last = f"HTTP {r.status_code}"
+            if r.status_code not in (429, 500, 502, 503, 504):
+                break
+        except Exception as e:  # noqa: BLE001
+            last = f"{type(e).__name__}: {e}"
+        time.sleep(1.2 * (2 ** i))
+    raise RuntimeError(last or "unknown error")
+
+
+# ------------------------------------------------------------------ 缓存
+def _cache_path(key: str, cache_dir: str = CACHE_DIR) -> str:
+    safe = key.replace("/", "_").replace(":", "__").replace("*", "_")
+    return os.path.join(cache_dir, safe + ".json")
+
+
+def cache_save(key: str, series: Series, cache_dir: str = CACHE_DIR) -> None:
+    try:
+        os.makedirs(cache_dir, exist_ok=True)
+        with open(_cache_path(key, cache_dir), "w", encoding="utf-8") as f:
+            json.dump(
+                {"fetched_at": dt.datetime.now().isoformat(timespec="seconds"),
+                 "series": series[-1500:]},
+                f,
+            )
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def cache_load(key: str, cache_dir: str = CACHE_DIR) -> Optional[Tuple[Series, str]]:
+    p = _cache_path(key, cache_dir)
+    if not os.path.exists(p):
+        return None
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            obj = json.load(f)
+        series = [(d, float(v)) for d, v in obj["series"]]
+        return series, obj.get("fetched_at", "?")[:10]
+    except Exception:  # noqa: BLE001
+        return None
+
+
+# ------------------------------------------------------------------ CBOE
+def fetch_cboe(series_name: str) -> Series:
+    url = (
+        "https://cdn.cboe.com/api/global/us_indices/daily_prices/"
+        f"{series_name}_History.csv"
+    )
+    r = http_get(url)
+    out: Series = []
+    for i, line in enumerate(r.text.strip().splitlines()):
+        if i == 0:
+            continue
+        parts = line.split(",")
+        if len(parts) < 2:
+            continue
+        try:
+            d = dt.datetime.strptime(parts[0].strip(), "%m/%d/%Y").date().isoformat()
+            v = float(parts[-1])
+        except ValueError:
+            continue
+        out.append((d, v))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+# ------------------------------------------------------------------ 东方财富 kline
+def fetch_em_kline(secid: str) -> Series:
+    """全历史日线收盘。secid 形如 100.SPX / 1.000001 / 101.GC00Y / 119.USDJPY。"""
+    url = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
+    r = http_get(
+        url,
+        params={
+            "secid": secid,
+            "klt": 101,
+            "fqt": 0,
+            "beg": 0,
+            "end": 20500101,
+            "fields1": "f1,f2,f3",
+            "fields2": "f51,f53",
+        },
+    )
+    data = r.json().get("data") or {}
+    out: Series = []
+    for line in data.get("klines") or []:
+        parts = line.split(",")
+        if len(parts) < 2:
+            continue
+        try:
+            out.append((parts[0], float(parts[1])))
+        except ValueError:
+            continue
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+# ------------------------------------------------------------------ Yahoo（限速）
+def fetch_yahoo(symbol: str, rng: str = "5y") -> Series:
+    from urllib.parse import quote as _q
+
+    url = "https://query2.finance.yahoo.com/v8/finance/chart/" + _q(symbol, safe="")
+    r = http_get(url, params={"range": rng, "interval": "1d"}, tries=1, timeout=15)
+    data = r.json()["chart"]["result"][0]
+    offset = int(data["meta"].get("gmtoffset") or 0)
+    ts = data.get("timestamp") or []
+    closes = (data.get("indicators", {}).get("quote") or [{}])[0].get("close") or []
+    out: Series = []
+    for t, c in zip(ts, closes):
+        if c is None:
+            continue
+        d = dt.datetime.fromtimestamp(t, dt.timezone(dt.timedelta(seconds=offset)))
+        out.append((d.date().isoformat(), float(c)))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+# ------------------------------------------------------------------ Kraken
+def fetch_kraken(pair: str = "XBTUSD") -> Series:
+    r = http_get("https://api.kraken.com/0/public/OHLC",
+                 params={"pair": pair, "interval": 1440}, timeout=20)
+    obj = r.json()
+    if obj.get("error"):
+        raise RuntimeError(str(obj["error"]))
+    res = obj.get("result") or {}
+    key = next((k for k in res if k != "last"), None)
+    if not key:
+        raise RuntimeError("kraken empty result")
+    out: Series = []
+    for row in res[key]:
+        try:
+            d = dt.datetime.fromtimestamp(int(row[0]), dt.timezone.utc).date().isoformat()
+            out.append((d, float(row[4])))
+        except (IndexError, ValueError):
+            continue
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+# ------------------------------------------------------------------ 东财快照
+def fetch_em_breadth() -> Dict[str, float]:
+    r = http_get(
+        "https://push2.eastmoney.com/api/qt/ulist.np/get",
+        params={"fltt": 2, "secids": "1.000001,0.399001",
+                "fields": "f2,f3,f6,f104,f105,f106"},
+    )
+    rows = (r.json().get("data") or {}).get("diff") or []
+    return {
+        "up": sum(int(x.get("f104") or 0) for x in rows),
+        "down": sum(int(x.get("f105") or 0) for x in rows),
+        "flat": sum(int(x.get("f106") or 0) for x in rows),
+        "amount": sum(float(x.get("f6") or 0) for x in rows),
+    }
+
+
+def _limit_pct(code: str, name: str) -> float:
+    if name and "ST" in name.upper():
+        return 5.0
+    if code.startswith(("30", "68")):
+        return 20.0
+    if code.startswith(("8", "4", "92")):
+        return 30.0
+    return 10.0
+
+
+def fetch_em_limitdown(max_pages: int = 25) -> Dict[str, float]:
+    """按跌幅升序翻页，按每只股票自己的涨跌幅限制判定"封死跌停"。"""
+    base = {
+        "pn": 1, "pz": 100, "po": 0, "np": 1, "fltt": 2, "invt": 2, "fid": "f3",
+        "fs": "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23,m:0+t:81+s:2048",
+        "fields": "f2,f3,f12,f14",
+    }
+    counted, scanned, total = 0, 0, 0
+    for pn in range(1, max_pages + 1):
+        r = http_get("https://push2.eastmoney.com/api/qt/clist/get",
+                     params=dict(base, pn=pn))
+        data = r.json().get("data") or {}
+        total = data.get("total") or total
+        rows = data.get("diff") or []
+        if not rows:
+            break
+        stop = False
+        for row in rows:
+            chg = row.get("f3")
+            if chg in (None, "-"):
+                continue
+            chg = float(chg)
+            scanned += 1
+            if chg <= -(_limit_pct(str(row.get("f12") or ""),
+                                   str(row.get("f14") or "")) - 0.3):
+                counted += 1
+            if chg > -4.6:      # 已跌不到 ST 的 5% 限制，后面不必再看
+                stop = True
+                break
+        if stop:
+            break
+    return {"limitdown": counted, "scanned": scanned, "total": total}
+
+
+# ------------------------------------------------------------------ 加密恐惧贪婪
+def fetch_crypto_fng() -> Series:
+    r = http_get("https://api.alternative.me/fng/",
+                 params={"limit": 0, "format": "json"}, timeout=20)
+    dedup: Dict[str, float] = {}
+    for item in r.json().get("data", []):
+        try:
+            ts, v = int(item["timestamp"]), float(item["value"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        dedup[dt.datetime.fromtimestamp(ts, dt.timezone.utc).date().isoformat()] = v
+    return sorted(dedup.items())
+
+
+# ------------------------------------------------------------------ FRED
+def fetch_fred(series_id: str, api_key: str) -> Series:
+    r = http_get(
+        "https://api.stlouisfed.org/fred/series/observations",
+        params={"series_id": series_id, "api_key": api_key, "file_type": "json",
+                "observation_start": (dt.date.today() - dt.timedelta(days=365 * 6)).isoformat()},
+    )
+    out: Series = []
+    for ob in r.json().get("observations", []):
+        if ob.get("value") in (None, ".", ""):
+            continue
+        try:
+            out.append((ob["date"], float(ob["value"])))
+        except (KeyError, ValueError):
+            continue
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+# ------------------------------------------------------------------ 编排
+_FETCHERS: Dict[str, Callable[[str], Series]] = {
+    "cboe": fetch_cboe,
+    "em": fetch_em_kline,
+    "kraken": fetch_kraken,
+}
+
+# 这些 em: 键是当日快照，不能走缓存（缓存会给一个旧日期的假当前值）
+EM_SNAPSHOT = {"breadth", "amount", "limitdown"}
+
+
+def collect(needed_raw: List[str], log=print, cache_dir: str = CACHE_DIR):
+    raw: Dict[str, Series] = {}
+    status: Dict[str, str] = {}
+    yahoo_fails = 0
+
+    def try_cached(key: str, fetcher: Callable[[], Series], cacheable: bool = True,
+                   throttle: float = 0.0) -> Series:
+        if throttle:
+            time.sleep(throttle)
+        try:
+            s = fetcher()
+            if not s:
+                raise RuntimeError("空序列")
+            if cacheable:
+                cache_save(key, s, cache_dir)
+            return s
+        except Exception as e:  # noqa: BLE001
+            if cacheable:
+                hit = cache_load(key, cache_dir)
+                if hit:
+                    s, at = hit
+                    status[key] = f"STALE 缓存 {at}｜{e}"
+                    log(f"  ~ {key}: 降级到缓存 {at}")
+                    return s
+            status[key] = f"FAIL {e}"
+            log(f"  !! {key}: {e}")
+            return []
+
+    # 1) 历史序列类
+    for key in needed_raw:
+        proto, name = key.split(":", 1)
+        if proto == "em" and name in EM_SNAPSHOT:
+            continue
+
+        if proto in _FETCHERS:
+            s = try_cached(key, lambda: _FETCHERS[proto](name))
+            if s:
+                raw[key] = s
+                status.setdefault(key, f"ok {len(s)} obs")
+            continue
+
+        if proto == "yahoo":
+            if yahoo_fails >= 2:  # 熔断：不再打 Yahoo
+                hit = cache_load(key, cache_dir)
+                if hit:
+                    raw[key], at = hit
+                    status[key] = f"STALE 缓存 {at}｜Yahoo 熔断"
+                    log(f"  ~ {key}: Yahoo 熔断，用缓存 {at}")
+                else:
+                    status[key] = "FAIL Yahoo 熔断（无缓存）"
+                continue
+            s = try_cached(key, lambda: fetch_yahoo(name), throttle=1.5)
+            if s:
+                raw[key] = s
+                status.setdefault(key, f"ok {len(s)} obs")
+            else:
+                yahoo_fails += 1
+            continue
+
+        if proto == "crypto":
+            s = try_cached(key, fetch_crypto_fng, cacheable=False)
+            if s:
+                raw[key] = s
+                status.setdefault(key, f"ok {len(s)} obs")
+            continue
+
+        if proto == "fred":
+            api_key = os.environ.get("FRED_API_KEY", "").strip()
+            if not api_key:
+                status[key] = "SKIP 未设置 FRED_API_KEY"
+                hit = cache_load(key, cache_dir)
+                if hit:
+                    raw[key], at = hit
+                    status[key] = f"STALE 缓存 {at}｜未设 FRED_API_KEY"
+                continue
+            s = try_cached(key, lambda: fetch_fred(name, api_key))
+            if s:
+                raw[key] = s
+                status.setdefault(key, f"ok {len(s)} obs")
+            continue
+
+        status[key] = f"FAIL 未知源 {proto}"
+
+    # 2) 东财当日快照
+    # A股快照必须盖"最近交易日"而不是"今天"：否则周末/盘前跑来一次，
+    # 就会在库里塞进一个 11-29（周日）的幽灵观测，污染分位。
+    today = dt.date.today().isoformat()
+    kline = raw.get("em:1.000001")
+    snap_date = kline[-1][0] if kline else today
+    if any(k.startswith("em:") and k.split(":", 1)[1] in EM_SNAPSHOT for k in needed_raw):
+        try:
+            b = fetch_em_breadth()
+            denom = b["up"] + b["down"]
+            if denom:
+                raw["em:breadth"] = [(snap_date, b["down"] / denom * 100.0)]
+                status["em:breadth"] = f"ok 上涨 {b['up']} / 下跌 {b['down']}"
+            raw["em:amount"] = [(snap_date, b["amount"] / 1e8)]
+            status["em:amount"] = f"ok {b['amount']/1e8:.0f} 亿 @ {snap_date}"
+        except Exception as e:  # noqa: BLE001
+            status["em:breadth"] = f"FAIL {e}"
+            status["em:amount"] = f"FAIL {e}"
+            log(f"  !! em:breadth/amount: {e}")
+
+        try:
+            ld = fetch_em_limitdown()
+            raw["em:limitdown"] = [(snap_date, float(ld["limitdown"]))]
+            status["em:limitdown"] = (
+                f"ok {ld['limitdown']} 跌停／扫描 {ld['scanned']}／全市场 {ld['total']} @ {snap_date}"
+            )
+        except Exception as e:  # noqa: BLE001
+            status["em:limitdown"] = f"FAIL {e}"
+            log(f"  !! em:limitdown: {e}")
+
+    return raw, status
+
+
+def needed_raw_keys(cfg: dict) -> List[str]:
+    keys: List[str] = []
+
+    def take(metric: dict) -> None:
+        if metric.get("raw"):
+            keys.append(metric["raw"])
+        t = metric.get("transform") or {}
+        for f in ("num", "den"):
+            if t.get(f):
+                keys.append(t[f])
+
+    for m in cfg.get("markets", {}).values():
+        for metric in m["metrics"]:
+            take(metric)
+    for metric in cfg.get("watchlist", []):
+        take(metric)
+    return sorted(set(keys))
