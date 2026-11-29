@@ -1,5 +1,5 @@
 {
-  "approved_at": "2026-11-29 22:30:25",
+  "approved_at": "2026-11-29 23:17:02",
   "approved_by": "cyx",
   "caliber": {
     "markets": {
@@ -276,9 +276,14 @@
         "key": "val_erp_us",
         "label": "美股风险溢价",
         "raw": null
+      },
+      {
+        "key": "val_cn_eps_yoy",
+        "label": "沪深300盈利同比",
+        "raw": "mx:val_cn_eps"
       }
     ]
   },
-  "hash": "d26f7e40c5d55d003dae3497178fabaa107a34c52d2bbd763031e9b2a0023903",
+  "hash": "9237eb2d175ef70ad87a6746ee55ce9d52958048b7eada6813925f72a8a4f8d7",
   "note": "由 make caliber-approve 写入；改 metrics.yaml 后必须重新确认"
 }

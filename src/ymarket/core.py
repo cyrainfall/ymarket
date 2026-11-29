@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 import sqlite3
+import bisect
 import statistics
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -99,7 +100,16 @@ def _as_dict(series: Series) -> Dict[str, float]:
 _PROTOCOLS = ("cboe:", "em:", "yahoo:", "kraken:", "crypto:", "fred:", "mx:")
 
 
-def _resolve(raw: Dict[str, Series], obs: Dict[str, Series], key: str) -> Series:
+def _stripped(key: str) -> str:
+    """raw 键去掉协议前缀后的名字——这就是 ingest 写库时用的 metric 名。"""
+    for proto in _PROTOCOLS:
+        if key.startswith(proto):
+            return key[len(proto):]
+    return key
+
+
+def _resolve(raw: Dict[str, Series], obs: Dict[str, Series], key: str,
+             alt: str = "") -> Series:
     """拿一个 raw key 的序列：先看本次采集，再回落到库里。
 
     为什么要有回落：`--no-fetch` 重渲染时 raw 是空的，所有派生指标（ERP、VIX/VIX3M、
@@ -113,9 +123,15 @@ def _resolve(raw: Dict[str, Series], obs: Dict[str, Series], key: str) -> Series
         return []
     if raw.get(key):
         return raw[key]
+    # 注意：库里存的是「变换后」的值，与 raw 序列不是一回事。
+    # 这里只在 raw 键去前缀后能找到时复用（ingest 写的 mx 原始序列属于这种），
+    # 不去拿 metric 自己的 key 当替代——那会把派生值当原始值，二次变换。
     for proto in _PROTOCOLS:
         if key.startswith(proto):
-            return obs.get(key[len(proto):], [])
+            got = obs.get(key[len(proto):])
+            if got:
+                return got
+            break
     return obs.get(key, [])
 
 
@@ -124,25 +140,25 @@ def apply_transform(metric: dict, raw: Dict[str, Series], obs: Dict[str, Series]
     op = t.get("op", "identity")
 
     if op == "identity":
-        return _resolve(raw, obs, metric.get("raw", ""))
+        return _resolve(raw, obs, metric.get("raw", ""), metric.get("key", ""))
 
     if op == "ratio":
-        a = _as_dict(_resolve(raw, obs, t["num"]))
-        b = _as_dict(_resolve(raw, obs, t["den"]))
+        a = _as_dict(_resolve(raw, obs, t["num"], _stripped(t["num"])))
+        b = _as_dict(_resolve(raw, obs, t["den"], _stripped(t["den"])))
         mult = float(t.get("mult", 1.0))
         return sorted((d, a[d] / b[d] * mult) for d in a if d in b and b[d])
 
     if op == "vol20":
-        return realized_vol(_resolve(raw, obs, metric.get("raw", "")))
+        return realized_vol(_resolve(raw, obs, metric.get("raw", ""), metric.get("key", "")))
 
     if op == "dd60":
-        return drawdown(_resolve(raw, obs, metric.get("raw", "")))
+        return drawdown(_resolve(raw, obs, metric.get("raw", ""), metric.get("key", "")))
 
     if op == "erp":
         # 股权风险溢价 = 盈利收益率(100/PE) − 无风险利率（百分点）。
         # PE 是月度、利率是日频，按「利率取不晚于该日的最近值」前向对齐。
-        pe = sorted(_as_dict(_resolve(raw, obs, t["num"])).items())
-        rf = sorted(_as_dict(_resolve(raw, obs, t["den"])).items())
+        pe = sorted(_as_dict(_resolve(raw, obs, t["num"], _stripped(t["num"]))).items())
+        rf = sorted(_as_dict(_resolve(raw, obs, t["den"], _stripped(t["den"]))).items())
         if not pe or not rf:
             return []
         out: Series = []
@@ -155,8 +171,26 @@ def apply_transform(metric: dict, raw: Dict[str, Series], obs: Dict[str, Series]
             out.append((d, 100.0 / pv - rf[j][1]))
         return out
 
+    if op == "yoy":
+        # 同比变化率：找 365 天前最近的一个点，算百分比变化。
+        # 用于盈利趋势——EPS(TTM) 是季度更新的，yoy 比逐期环比稳。
+        s_in = _resolve(raw, obs, metric.get("raw", ""), metric.get("key", ""))
+        if not s_in:
+            return []
+        dates = [d for d, _ in s_in]
+        vals = [v for _, v in s_in]
+        out: Series = []
+        for d, v in s_in:
+            target = (dt.date.fromisoformat(d) - dt.timedelta(days=365)).isoformat()
+            i = bisect.bisect_right(dates, target) - 1
+            if i < 0 or vals[i] == 0:
+                continue
+            out.append((d, (v / vals[i] - 1.0) * 100.0))
+        return out
+
     if op == "inv100":
-        return [(d, 100.0 - v) for d, v in _resolve(raw, obs, metric.get("raw", ""))]
+        return [(d, 100.0 - v)
+                for d, v in _resolve(raw, obs, metric.get("raw", ""), metric.get("key", ""))]
 
     if op == "breadth":
         return raw.get("em:breadth", [])

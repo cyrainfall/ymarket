@@ -110,8 +110,19 @@ def main() -> int:
     raw, status, notes = {}, {}, []
 
     if args.no_fetch:
+        # 库里存的是「变换后」的指标值，不是原始序列。
+        # 所以 no-fetch 只能直接用它——重跑 apply_transform 会把波动率再算一遍波动率。
+        # 代价：metrics.yaml 新加的派生指标要跑一次 make build 才会出现在库里。
+        # 这里显式列出缺哪些，避免「配置改了但库没跟上」被静默忽略。
         series, meta = dict(obs), core.metadata(cfg)
+        missing = [k for k in meta if k not in obs]
+        if missing:
+            notes.append(
+                f"--no-fetch 下缺 {len(missing)} 个指标（{', '.join(sorted(missing)[:5])}"
+                f"{'…' if len(missing) > 5 else ''}）—— 它们还没落库；跑 make build 补齐"
+            )
         status = {"cache": f"ok 本地库 {len(obs)} 个序列（--no-fetch）"}
+
     else:
         log("→ 采集")
         raw, status = sources.collect(

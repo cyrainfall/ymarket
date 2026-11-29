@@ -210,7 +210,8 @@ def build_report(
             continue
         asof, value = hit
         hist = [v for d, v in s if d <= asof]
-        p = pct_rank(hist, value, st["pct_window"], st["min_obs"])
+        mo = int(metric.get("min_obs") or st["min_obs"])
+        p = pct_rank(hist, value, st["pct_window"], mo)
         prev = [v for d, v in s if d < asof]
         chg = (value - prev[-1]) if prev else None
         watch.append(

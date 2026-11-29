@@ -550,7 +550,8 @@ def build_dashboard(
             continue
         asof, value = hit
         hist = [x for d, x in s if d <= asof]
-        p = pct_rank(hist, value, st["pct_window"], st["min_obs"])
+        mo = int(metric.get("min_obs") or st["min_obs"])
+        p = pct_rank(hist, value, st["pct_window"], mo)
         prev = [x for d, x in s if d < asof]
         chg = (value - prev[-1]) if prev else None
         bg, fg = _pcolor(p)

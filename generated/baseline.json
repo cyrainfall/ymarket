@@ -21,6 +21,8 @@
     "us_vts": 4325,
     "us_vvix": 5156,
     "val_cn10y": 1,
+    "val_cn_eps": 17,
+    "val_cn_eps_yoy": 16,
     "val_erp_cn": 1,
     "val_erp_hk": 73,
     "val_erp_us": 73,
@@ -34,6 +36,6 @@
     "w_tnx": 1498,
     "w_vxeem": 3946
   },
-  "total": 144273,
-  "updated_at": "2026-11-29 22:33:08"
+  "total": 144306,
+  "updated_at": "2026-11-29 23:18:39"
 }

@@ -120,3 +120,10 @@ watchlist:
   - {key: val_erp_cn,   label: A股风险溢价,  transform: {op: erp, num: "mx:val_hs300_pe", den: "mx:val_cn10y"}}
   - {key: val_erp_hk,   label: 港股风险溢价, transform: {op: erp, num: "mx:val_hsi_pe",   den: "fred:DGS10"}}
   - {key: val_erp_us,   label: 美股风险溢价, transform: {op: erp, num: "mx:val_spx_pe",   den: "fred:DGS10"}}
+
+# 盈利趋势：EPS(TTM) 同比增速。MCP 没有分析师一致预期，只有实际值，
+# 所以做不了「修正广度」，只能做「已经发生了的盈利趋势」——两者不等价，
+# 前者领先、后者滞后，但都是区分「杀估值」和「杀盈利」的证据。
+# 季度锚点只有 17 个，min_obs 必须单独放低，否则永远不出分位。
+  - {key: val_cn_eps_yoy, label: 沪深300盈利同比, raw: "mx:val_cn_eps",
+     transform: {op: yoy}, min_obs: 8}

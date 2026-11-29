@@ -29,7 +29,7 @@ import paths  # noqa: E402
 
 import yaml  # noqa: E402
 
-OPS = {"identity", "ratio", "vol20", "dd60", "breadth", "amount_amp", "inv100", "erp"}
+OPS = {"identity", "ratio", "vol20", "dd60", "breadth", "amount_amp", "inv100", "erp", "yoy"}
 RAW_PREFIXES = {"cboe", "em", "yahoo", "kraken", "crypto", "fred", "mx"}
 EPS = 1e-6
 
