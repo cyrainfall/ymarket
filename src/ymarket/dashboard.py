@@ -6,8 +6,8 @@ import html
 import math
 from typing import Dict, List, Optional
 
-from .core import (asof_by_market, band_of, contagion, latest_on, pct_rank,
-                   sync_ratio, window_label)
+from .core import (asof_by_market, band_of, contagion, latest_on, opportunity,
+                   pct_rank, sync_ratio, valuation_keys, window_label)
 
 CSS = """
 :root{
@@ -94,6 +94,24 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);color:v
 .dotplot{display:block;width:100%;height:auto;margin-top:2px}
 .quad{display:block;width:100%;height:auto;margin-top:2px}
 .cap{margin-top:10px;color:var(--tx3);font-size:11.5px;line-height:1.7}
+.obar{display:inline-block;width:50px;height:6px;border-radius:3px;background:#1c2740;
+  overflow:hidden;vertical-align:middle;margin-right:7px}
+.obar i{display:block;height:100%;border-radius:3px}
+.opphead{border:1px solid var(--line);border-left-width:3px;border-radius:0 10px 10px 0;
+  background:var(--panel2);padding:11px 14px;margin:0 0 14px;font-size:12.8px;
+  line-height:1.7;color:var(--tx2)}
+.opphead b{color:var(--tx)}
+.opphead.opp{border-left-color:var(--ok)}
+.opphead.trap{border-left-color:var(--bad)}
+.opphead.wait{border-left-color:#3fbf8f}
+.opphead.avoid{border-left-color:#c9a227}
+.mini{color:var(--tx3);font-size:10.5px;margin-left:4px;
+  font-family:ui-monospace,Menlo,monospace}
+tr.r-opp td:first-child{border-left:3px solid var(--ok)}
+tr.r-trap td:first-child{border-left:3px solid var(--bad)}
+tr.r-wait td:first-child{border-left:3px solid #3fbf8f}
+tr.r-avoid td:first-child{border-left:3px solid #c9a227}
+.zone{font-weight:600;white-space:nowrap}
 """
 
 
@@ -287,16 +305,13 @@ def _dotplot(cfg: dict, today: dict, order: List[str], fam_of: dict) -> str:
             )
 
         if scored:
+            # 主导维度的名字放到右侧留白里，不再贴着点画。
+            # 贴在点上方时，点会被错开 ±32px，文字正好落在别的点上——
+            # 「标普20日波动率 97」压在 92/93 两个点上，图能出但读不了。
             top_d = max(scored, key=lambda x: x["pctile"])
-            tx, ty = X(top_d["pctile"]), yc - 17
-            if ty < y + 8:                      # 顶到行上沿就改放到点下方
-                ty = min(yc + 22, y + row_h - 4)
-            anchor = "middle"
-            if tx > x1 - 30:
-                anchor, tx = "end", tx + 2
             out.append(
-                f'<text x="{tx:.1f}" y="{ty:.1f}" text-anchor="{anchor}" '
-                f'style="font:9px -apple-system,PingFang SC,sans-serif;fill:#8fa0bb">'
+                f'<text x="{x1 + 10:.1f}" y="{yc + 3.5:.1f}" '
+                f'style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#8fa0bb">'
                 f'{html.escape(top_d["label"])} {top_d["pctile"]:.0f}</text>'
             )
 
@@ -443,6 +458,99 @@ def _quadrant(cfg: dict, today: dict, series: dict, date: str, st: dict) -> str:
 
 
 # ------------------------------------------------------------------ 主函数
+def _n(v, nd: int = 0) -> str:
+    return "—" if v is None else f"{v:.{nd}f}"
+
+
+ZONE_COLOR = {"opp": "#2e9e6b", "trap": "#d64545",
+              "wait": "#3fbf8f", "avoid": "#c9a227"}
+
+
+def _opp_section(cfg: dict, opp: dict) -> str:
+    """机会窗：把「恐慌 × 估值」压成排序列，并把兑现条件单列。
+
+    为什么单独成节：四象限只给出平面上的位置，读者还得自己下结论。
+    这一节直接回答「谁排第一、为什么、什么条件下会失效」。
+    排序键只含恐慌与估值两项；流动性和盈利只作为条件出现，不进排序——
+    把它们塞进一个总分，等于用黑箱替代判断。
+    """
+    rows = opp["rows"]
+    if not rows:
+        return ('<section id="opp"><h2>机会窗 <small>恐慌 × 估值 → 一个排序键</small></h2>'
+                f'<div class="nodata">{html.escape(opp["summary"])}</div></section>')
+
+    top = opp["top"]
+    liq = opp["liq"]
+    top_name = html.escape(top["name"]) if top else ""
+    head = ""
+    if top:
+        head = (
+            f'<div class="opphead {top["zone"]}">'
+            f'<b>{html.escape(opp["summary"])}</b><br>'
+            f'排第一的是 <b>{top_name}</b>：{html.escape(top["verdict"])}'
+            f'（恐慌 {_n(top["score"])} · 估值 {top["val_pct"]:.0f} 分位 · '
+            f'机会窗 {_n(top["opp"])}）。'
+            f'流动性整体 <b>{html.escape(liq["tone"] or "数据不足")}</b>'
+            f'（{liq["loose"]} 宽松 / {liq["tight"]} 偏紧 / 共 {liq["n"]} 项）。</div>'
+        )
+
+    body = []
+    for r in rows:
+        bg, fg = _pcolor(r["val_pct"])
+        erp_txt = "—"
+        if r["erp"] is not None:
+            erp_txt = f'{r["erp"]:+.2f}%'
+            if r["erp_pct"] is not None:
+                erp_txt += f'<span class="mini">{r["erp_pct"]:.0f}</span>'
+        earn_txt = "—"
+        if r["earn"] is not None:
+            earn_txt = f'{r["earn"]:+.1f}%'
+            if r["earn_pct"] is not None:
+                earn_txt += f'<span class="mini">{r["earn_pct"]:.0f}</span>'
+        bar = "—"
+        if r["opp"] is not None:
+            zc = ZONE_COLOR[r["zone"]]
+            bar = (f'<span class="obar"><i style="width:{r["opp"]:.0f}%;'
+                   f'background:{zc}"></i></span>{r["opp"]:.0f}')
+        body.append(
+            f'<tr class="opprow r-{r["zone"]}" data-market="{r["market"]}">'
+            f'<td>{html.escape(r["name"])}</td>'
+            f'<td class="num" style="color:{r["color"]};font-weight:600">'
+            f'{_n(r["score"])}<span class="mini">{html.escape(r["band"])}</span></td>'
+            f'<td class="num">{r["pe"]:.2f}</td>'
+            f'<td class="num"><span class="tag" style="background:{bg};color:{fg};'
+            f'font-weight:600">{r["val_pct"]:.0f}</span>'
+            f'<span class="mini">{r["val_window"]}</span></td>'
+            f'<td class="num">{erp_txt}</td>'
+            f'<td class="num">{earn_txt}</td>'
+            f'<td class="num">{bar}</td>'
+            f'<td class="zone" style="color:{ZONE_COLOR[r["zone"]]}">'
+            f'{html.escape(r["zone_text"])}</td></tr>'
+        )
+
+    conds = ""
+    breaks = ""
+    if top:
+        conds = "".join(f"<li>{html.escape(c)}</li>" for c in top["conds"])
+        breaks = "".join(f"<li>{html.escape(b)}</li>" for b in top["breaks"])
+
+    return f"""<section id="opp"><h2>机会窗 <small>恐慌 × 估值 → 一个排序键；不是收益预测</small></h2>
+{head}
+<table><thead><tr><th>市场</th><th class="num">恐慌分</th><th class="num">PE</th>
+<th class="num">估值分位</th><th class="num">ERP（分位）</th>
+<th class="num">盈利同比（分位）</th><th class="num">机会窗</th><th>判定</th></tr></thead>
+<tbody>{''.join(body)}</tbody></table>
+<div class="two" style="margin-top:14px">
+<div class="note"><b>兑现条件 · {top_name}</b><ul>{conds}</ul></div>
+<div class="note" style="border-left-color:var(--bad)"><b>什么会让它失效</b><ul>{breaks}</ul></div>
+</div>
+<div class="cap">机会窗 = 0.5×恐慌分 + 0.5×(100−估值分位)：<b>只用来排序</b>，没有回测过，
+也不是收益预测。它刻意<b>不含</b>流动性与盈利——那两项决定「能不能兑现」，
+写在左边的条件里。判定用「恐慌 ≥60 / 估值分位 &lt;50」切四个区：
+机会（恐慌且便宜）、陷阱（恐慌但贵）、等待（便宜但没人怕）、回避（又贵又不慌）。
+估值窗口只有约 95 个月度点，比日频分位的 756 日短，两者不要混着比。</div></section>"""
+
+
 def build_dashboard(
     cfg: dict,
     series: Dict[str, list],
@@ -455,6 +563,20 @@ def build_dashboard(
     st = cfg["settings"]
     today = scored.get(date) or {}
     con = contagion(today, cfg)
+    opp = opportunity(cfg, series, today, date)
+    # 页眉只放一句：滚动到象限图之前就该看到「机会在哪」。
+    opp_meta = ""
+    if opp["rows"] and opp["top"]:
+        t = opp["top"]
+        extra = (f'<span>机会区 <b>{len(opp["in_opp"])}</b> 个</span>'
+                 if opp["in_opp"] else '<span>机会区 <b>0</b> 个</span>')
+        opp_meta = (
+            f'<div class="hmeta" style="margin-top:6px"><span>机会窗首位 '
+            f'<b>{html.escape(t["name"])} {_n(t["opp"])}</b>'
+            f'（{html.escape(t["zone_text"])}：恐慌 {_n(t["score"])} / 估值 '
+            f'{t["val_pct"]:.0f} 分位）</span>{extra}</div>'
+        )
+
     sync = sync_ratio(score_history)
     order = list(cfg["markets"].keys())
 
@@ -485,6 +607,7 @@ def build_dashboard(
     <span>分位窗口 <b>{st['pct_window']}日</b></span>
   </div>
   <div class="hmeta" style="margin-top:6px"><span>数据截至 <b>{asof_txt}</b></span></div>
+  {opp_meta}
 </header>"""
 
     # ---- cards
@@ -539,6 +662,10 @@ def build_dashboard(
 <b>恐慌且偏便宜</b>（右下）才是机会；<b>恐慌但偏贵</b>（右上）是跌了还没跌到位。
 估值只对沪深300 / 恒生 / 标普500 有数据，其余市场不落点。</div></section>"""
 
+
+    # ---- 机会窗（把象限上的位置翻译成「谁排第一、凭什么、什么时候失效」）
+    opp_sec = _opp_section(cfg, opp)
+
     # ---- 流动性（方向与恐慌相反，单独成节并统一成「宽松分位」）
     lrow = []
     for metric in cfg.get("watchlist", []):
@@ -586,8 +713,9 @@ NFCI 低位=宽松、剪刀差收窄=钱在活化，这两项做了翻转；RRP 
 
     # ---- watchlist
     wrow = []
+    skip = valuation_keys(cfg)      # 估值/ERP/盈利已有专节，这里不再重复
     for metric in cfg.get("watchlist", []):
-        if metric.get("family") == "流动性":
+        if metric.get("family") == "流动性" or metric["key"] in skip:
             continue
         s = series.get(metric["key"])
         if not s:
@@ -674,6 +802,7 @@ NFCI 低位=宽松、剪刀差收窄=钱在活化，这两项做了翻转；RRP 
 {cards_html}
 {heat}
 {quad_sec}
+{opp_sec}
 {liq_sec}
 {watch}
 {status_html}

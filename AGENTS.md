@@ -47,6 +47,7 @@ make verify-all    # 全绿 + 刷新状态基线
 | G6 | 累积状态不许回退、不许掉行 | `tools/state_check.py` | `make chain` |
 | G7 | 交付物没被手改、上游变了必重跑 | `tools/gen_manifest.py` | `make chain` |
 | G8 | 纠正必须交代固化形态 | `tools/corrections_ledger.py` | `make check-ledger` |
+| G9 | 库里有估值点，交付物就必须有机会窗落点 | `tools/opportunity_check.py` | `make chain` |
 
 新增规则时：写 checker → 挂进上表某一行 → `tools/selftest.py` 加红绿用例 → 本表加一行。
 

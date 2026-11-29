@@ -29,3 +29,4 @@
 | 11 | 2026-11-29 | 月度指标（M2 同比）存的是 `YYYY-MM`，freshness_check 按完整 ISO 解析直接抛 `Invalid isoformat string`。改成按「该月最后一天」理解——按月初会把 10 月的数据虚增一个月，误报成「该补了」。 | 架构：freshness_check.as_date() 统一处理月/日两种粒度 |
 | 12 | 2026-11-30 | 中国流动性用 mx-ds-mcp 取，只有 10 个点、还烧积分；10 点窗口算出的剪刀差分位是「90 宽松」，换成东财 EDB 的 226 个月后变成「66 中性」——小样本把人骗了。 | 架构：宏观改走 `edb:` 直连（无 key 无额度、226 个月），估值改走 `mxapi:`（妙想 Skills，与 MCP 积分池分开）；MCP 已不在关键路径上 |
 | 13 | 2026-11-30 | 一度给 A股 ERP 留了个 `edb_cn10y_placeholder` 占位符——分母根本不存在却先接上了线，gates 只会判「前缀合法」。 | 架构：删除该指标而不是留占位符；养不动的指标占着口径比缺失更糟 |
+| 14 | 2026-11-30 | 估值与机会窗在 `make build` 下整节为空：渲染只拿到 `build_metrics` 的输出，而 `val_*`（ingest 写入）、`liq_*`（watchlist 写入）不在它的返回里。`--no-fetch`（series=obs）又是好的，所以手工重建看着正常、真跑一次就没了。错在「同一份交付物有两条渲染入口，只有一条喂全了数据」。 | G9（tools/opportunity_check.py）：库里有够格估值点→仪表盘必须有 #opp 与该市场的行、日报必须有「机会窗」小节；架构：daily.py 渲染前合并 obs（`render_series = {**series, **obs}`） |

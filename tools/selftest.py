@@ -48,10 +48,14 @@ markets:
   fx:
     name: 夹具市场
     expect_coverage: 1.00
+    valuation: fx_val
     metrics:
       - {key: fx_vix, label: VIX, raw: "cboe:VIX", w: 1.0}
 
-watchlist: []
+# 估值只影响展示；夹具里给 25 个点，刚好越过 min_obs=20，
+# 让 G9 有「库里有数据 → 交付物必须落点」的前提。
+watchlist:
+  - {key: fx_val, label: 夹具估值, raw: "cboe:FXVAL"}
 """
 
 
@@ -86,6 +90,10 @@ def make_fixture(dst: Path) -> Path:
         " dims TEXT, PRIMARY KEY(date,market));"
     )
     conn.execute("INSERT INTO obs VALUES(?,?,?)", (today, "fx_vix", 20.0))
+    day0 = dt.date.fromisoformat(today)
+    for i in range(25):
+        d = (day0 - dt.timedelta(days=i)).isoformat()
+        conn.execute("INSERT OR REPLACE INTO obs VALUES(?,?,?)", (d, "fx_val", 10.0 + i))
     conn.execute("INSERT INTO scores VALUES(?,?,?,?,?)", (today, "fx", 55.0, 1.0, "fx_vix:55"))
     conn.commit()
     conn.close()
@@ -99,12 +107,21 @@ def make_fixture(dst: Path) -> Path:
     # 交付物 + 指纹
     d = dst / "deliver" / today
     d.mkdir(parents=True, exist_ok=True)
-    (d / "report.md").write_text("# 夹具日报\n", encoding="utf-8")
+    (d / "report.md").write_text(
+        "# 夹具日报\n\n### 机会窗\n\n| 市场 | 机会窗 |\n|---|---:|\n| 夹具市场 | 55 |\n",
+        encoding="utf-8")
+    (d / "dashboard.html").write_text(
+        '<!DOCTYPE html><html><body>'
+        '<section id="opp"><h2>机会窗</h2><table><tbody>'
+        '<tr class="opprow r-opp" data-market="fx"><td>夹具市场</td></tr>'
+        '</tbody></table></section></body></html>',
+        encoding="utf-8")
     sys.path.insert(0, str(TOOLS))
     import gen_manifest  # noqa: PLC0415
 
-    gen_manifest.stamp(f"deliver/{today}/report.md", by="夹具生成脚本",
-                       inputs=["src/metrics.yaml"], root=dst)
+    for rel in (f"deliver/{today}/report.md", f"deliver/{today}/dashboard.html"):
+        gen_manifest.stamp(rel, by="夹具生成脚本",
+                           inputs=["src/metrics.yaml"], root=dst)
 
     # 口径锁：走真实代码路径生成，避免在夹具里重写一套哈希
     subprocess.run([PY, str(TOOLS / "caliber_lock.py"), "--approve"],
@@ -158,8 +175,10 @@ def g2_expect(d: Path) -> None:
 
 
 def g3_stale(d: Path) -> None:
+    # 只动「市场维度」那条：估值序列有多行，整体改日期会撞主键 (date, metric)，
+    # 那测的就不是新鲜度判据了。
     conn = sqlite3.connect(str(d / "state" / "ymarket.db"))
-    conn.execute("UPDATE obs SET date='2026-01-01'")
+    conn.execute("UPDATE obs SET date='2026-01-01' WHERE metric='fx_vix'")
     conn.execute("UPDATE scores SET date='2026-01-01'")
     conn.commit()
     conn.close()
@@ -203,6 +222,37 @@ def g7_tamper(d: Path) -> None:
 def g7_upstream(d: Path) -> None:
     p = d / "src" / "metrics.yaml"
     p.write_text(p.read_text(encoding="utf-8") + "\n# 上游变了没重跑\n", encoding="utf-8")
+
+
+def g9_no_section(d: Path) -> None:
+    """仪表盘整块没有机会窗——库里明明有估值点。"""
+    p = d / "deliver" / _today(d) / "dashboard.html"
+    p.write_text("<!DOCTYPE html><html><body>只有恐慌分</body></html>", encoding="utf-8")
+
+
+def g9_nodata(d: Path) -> None:
+    """有数据却渲染成「暂缺」——数据没传到渲染层。"""
+    p = d / "deliver" / _today(d) / "dashboard.html"
+    p.write_text(
+        '<!DOCTYPE html><html><body><section id="opp"><h2>机会窗</h2>'
+        '<div class="nodata">估值数据不足，机会窗暂缺</div></section></body></html>',
+        encoding="utf-8")
+
+
+def g9_no_row(d: Path) -> None:
+    """区块在，但库里那个市场的行没落上去。"""
+    p = d / "deliver" / _today(d) / "dashboard.html"
+    p.write_text(
+        '<!DOCTYPE html><html><body><section id="opp"><h2>机会窗</h2>'
+        '<table><tbody><tr class="opprow" data-market="zz"><td>别的市场</td></tr>'
+        '</tbody></table></section></body></html>',
+        encoding="utf-8")
+
+
+def g9_no_report(d: Path) -> None:
+    """仪表盘有落点，日报里却没有这一节——两处判据必须同一套。"""
+    p = d / "deliver" / _today(d) / "report.md"
+    p.write_text("# 夹具日报\n", encoding="utf-8")
 
 
 def g8_todo(d: Path) -> None:
@@ -261,6 +311,17 @@ CASES: list[dict] = [
      "mutate": g7_tamper, "exit": 1, "text": "G7-b"},
     {"name": "G7 上游变了没重跑", "tool": ["tools/gen_manifest.py", "--verify", "--strict"],
      "mutate": g7_upstream, "exit": 1, "text": "G7-c"},
+
+    {"name": "G9 裸夹具绿", "tool": ["tools/opportunity_check.py", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G9 仪表盘缺机会窗", "tool": ["tools/opportunity_check.py", "--strict"],
+     "mutate": g9_no_section, "exit": 1, "text": "G9-a"},
+    {"name": "G9 有数据却渲染成暂缺", "tool": ["tools/opportunity_check.py", "--strict"],
+     "mutate": g9_nodata, "exit": 1, "text": "G9-d"},
+    {"name": "G9 有区块但缺该市场的行", "tool": ["tools/opportunity_check.py", "--strict"],
+     "mutate": g9_no_row, "exit": 1, "text": "G9-b"},
+    {"name": "G9 日报缺机会窗小节", "tool": ["tools/opportunity_check.py", "--strict"],
+     "mutate": g9_no_report, "exit": 1, "text": "G9-c"},
 
     {"name": "G8 裸夹具绿", "tool": ["tools/corrections_ledger.py"],
      "mutate": None, "exit": 0, "text": "✓"},

@@ -4,8 +4,8 @@ from __future__ import annotations
 import datetime as dt
 from typing import Dict, List, Optional
 
-from .core import (BANDS, asof_by_market, band_of, contagion, latest_on, pct_rank,
-                   sync_ratio, window_label)
+from .core import (BANDS, asof_by_market, band_of, contagion, latest_on, opportunity,
+                   pct_rank, sync_ratio, valuation_keys, window_label)
 
 BAND_ICON = {
     "平静": "🟢",
@@ -200,8 +200,56 @@ def build_report(
         )
         L.append("")
 
+    # ---- 机会窗：把「恐慌 × 估值」翻译成排序与条件
+    opp = opportunity(cfg, series, today, date)
+    if opp["rows"]:
+        L.append("### 机会窗")
+        L.append("")
+        # 流动性是全局条件，逐行重复一遍只会淹掉真正逐市场不同的那几条。
+        liq_tone = opp["liq"]["tone"]
+        if liq_tone == "偏紧":
+            L.append(f"> 流动性整体**偏紧**（{opp['liq']['tight']}/{opp['liq']['n']} 项在紧侧）："
+                     f"折价可能继续扩大，兑现要等。")
+        elif liq_tone == "宽松":
+            L.append(f"> 流动性整体**宽松**（{opp['liq']['loose']}/{opp['liq']['n']} 项在松侧）："
+                     f"折价有修复的钱。")
+        L.append("")
+        L.append("| 市场 | 恐慌分 | 估值分位 | ERP（分位） | 盈利同比 | 机会窗 | 判定 | 逐市场条件 |")
+        L.append("|---|---:|---:|---:|---:|---:|---|---|")
+        for r in opp["rows"]:
+            erp_txt = "—"
+            if r["erp"] is not None:
+                erp_txt = f'{r["erp"]:+.2f}%'
+                if r["erp_pct"] is not None:
+                    erp_txt += f'（{r["erp_pct"]:.0f}）'
+            earn_txt = "—" if r["earn"] is None else f'{r["earn"]:+.1f}%'
+            own = [c for c in r["conds"] if not c.startswith("流动性")]
+            conds = "；".join(own[:2]) or "—"
+            L.append(
+                f'| {r["name"]} | {_fmt(r["score"], 0)} | {r["val_pct"]:.0f} | {erp_txt} | '
+                f'{earn_txt} | {_fmt(r["opp"], 0)} | {r["zone_text"]} | {conds} |'
+            )
+        L.append("")
+        L.append(f"> **{opp['summary']}**")
+        L.append("")
+        L.append(
+            f"> 机会窗 = 0.5×恐慌分 + 0.5×(100−估值分位)，**只用来排序**，没有回测过，"
+            f"也不是收益预测。它刻意不含流动性与盈利——"
+            f"那两项决定「能不能兑现」，所以单列成兑现条件（流动性：{opp['liq']['tone'] or '数据不足'}）。"
+            f"判定用「恐慌 ≥60 / 估值分位 <50」切四区：机会（恐慌且便宜）、陷阱（恐慌但贵）、"
+            f"等待（便宜但没人怕）、回避（又贵又不慌）。"
+        )
+        L.append("")
+        if opp["top"]:
+            L.append(f"> 「{opp['top']['name']}」在什么条件下会失效："
+                     + "；".join(opp["top"]["breaks"]) + "。")
+            L.append("")
+
     watch = []
+    skip = valuation_keys(cfg)      # 估值/ERP/盈利已有专节，跨资产里不再重复
     for metric in cfg.get("watchlist", []):
+        if metric["key"] in skip:
+            continue
         s = series.get(metric["key"])
         if not s:
             continue
@@ -351,10 +399,10 @@ def build_digest(
                  f"{band_of(score)[0]:<4} {det}")
 
     wl = []
-    val_keys = {cfg["markets"][k].get("valuation") for k in cfg["markets"]} - {None}
+    val_keys = valuation_keys(cfg)
     for metric in cfg.get("watchlist", []):
         if metric["key"] in val_keys:
-            continue          # 估值已经有单独一行，别在跨资产里重复
+            continue          # 估值/ERP/盈利已经有单独一行，别在跨资产里重复
         s = series.get(metric["key"])
         if not s:
             continue
@@ -364,7 +412,8 @@ def build_digest(
         asof, value = hit
         hist = [v for d, v in s if d <= asof]
         p = pct_rank(hist, value, st["pct_window"], st["min_obs"])
-        wl.append((metric["label"], value, p))
+        shown = None if p is None else (100 - p if metric.get("invert") else p)
+        wl.append((metric["label"], value, p, metric.get("family", ""), shown))
     vals = []
     for mkey in cfg["markets"]:
         m = cfg["markets"][mkey]
@@ -391,13 +440,31 @@ def build_digest(
         L.append("")
         L.append("估值：" + " · ".join(vals) + "  ← 越高越贵")
 
+    opp = opportunity(cfg, series, today, date)
+    if opp["rows"]:
+        bits = []
+        for r in opp["rows"][:3]:
+            bits.append(
+                f'{r["name"]} {_fmt(r["opp"], 0)}（{r["zone_text"]}·估值{r["val_pct"]:.0f}）')
+        L.append("")
+        L.append("机会窗：" + " · ".join(bits) + "  ← 排序键，非收益预测")
+
+    # 流动性单独一行：它的分位方向与其它各节相反（越高越宽松），
+    # 混进「跨资产」那一串里，7 和 94 会被读成同一把尺子。
+    liq = [x for x in wl if x[3] == "流动性"]
+    wl = [x for x in wl if x[3] != "流动性"]
+    if liq:
+        L.append("")
+        L.append("流动性：" + " · ".join(
+            f"{lbl} {_pct_str(shown)}" for lbl, _v, _p, _f, shown in liq)
+            + "  ← 越高越宽松")
     if wl:
         # 按「离中位多远」排序：摘要的价值在最极端的那几个，而不是配置里的前几个。
         # 按顺序截断会把刚补上的信用利差（常年排在列表末尾）永远挡在外面。
         wl.sort(key=lambda x: (x[2] is None, -abs((x[2] if x[2] is not None else 50.0) - 50.0)))
         L.append("")
         L.append("跨资产：" + " · ".join(
-            f"{lbl} {_fmt(v)}（{_pct_str(p)}）" for lbl, v, p in wl[:5]))
+            f"{lbl} {_fmt(v)}（{_pct_str(p)}）" for lbl, v, p, _f, _s in wl[:5]))
 
     fails = [k for k, v in status.items() if v.startswith("FAIL") or v.startswith("SKIP")]
     if fails:

@@ -52,6 +52,7 @@ markets:
   cn:
     name: A股
     valuation: val_hs300_pe
+    earnings: val_cn_eps_yoy      # 机会窗的兑现条件之一；只影响展示，不计分
     # 跌停家数/下跌占比/成交额放大没有历史接口，只能每天攒；跑满 60 个交易日后
     # 应改成 0.85（成交额放大需要 20 个样本）。改这里等于认下新的覆盖率基线。
     expect_coverage: 0.40

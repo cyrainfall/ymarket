@@ -129,10 +129,11 @@ report / dashboard         deliver/<date>/{report.md, dashboard.html, digest.txt
     准备金接近历史低位」被显示成 93/90 分位的「宽松」——正好说反。
     改方向前先看原始分位和历史区间，别凭字段名猜。
 
-16. **中国流动性样本很短，只能看方向。** M1 同比 22 个点、M2 只有 10 个点
-    （MCP 积分用尽，补齐要等下个月），剪刀差只有 10 个点。
-    `min_obs: 8` 让它们勉强能出分位，但「10 点窗口的分位」和「3 年窗口的分位」
-    根本不是一回事——表格里「窗口」列已标出，别横向比。
+16. **别用小样本分位下结论——这正是换掉 MCP 的收益。** 中国 M2 曾经只有
+    10 个点（MCP 按月回、还烧积分），算出的「M2-M1 剪刀差」是 90 分位的「宽松」；
+    换成东财 EDB 的 226 个月后是 66 分位的「中性」——**小样本的极值分位会骗人**。
+    现在 M2/M1/剪刀差/PMI 都是 226 点（2008 起），NVCI/RRP/准备金约 300 点（窗口 1 年）。
+    表格里「窗口」列仍然保留：月度 226 点和日频 756 日不是一回事，别横向比。
 
 17. **已彻底摆脱 mx-ds-mcp，积分不再是限制。** 原来宏观走 `mx_macro_data`、
     估值走 `mx_index_block_finance_data`，都按积分计费，拉一次 95 个月历史就烧掉一截。
@@ -157,3 +158,12 @@ report / dashboard         deliver/<date>/{report.md, dashboard.html, digest.txt
 - 不做 backfill：`sources.py` 只取源能给的，不猜历史。
 - 不做盘中实时：这是一份收盘后的日报，不是 ticker。
 - 不做通知分级：只有"发"和"不发"，没有 P0/P1。
+
+19. **交付物有两条渲染入口，只有一条天然喂全了数据。** `make build` 走
+    `build_metrics` 的输出（只有 metrics 里声明的维度），`--no-fetch` 走库里
+    的全量 obs；而 `val_*`（ingest 写入）、`liq_*`（watchlist 写入）**不在**
+    build_metrics 的返回里。只把 build 的 series 递下去，估值象限和机会窗会在
+    `make build` 时整节变空，而 `make rebuild` 看着又正常。
+    这不是「记得传参」能解决的：它需要一个判据。现在 daily.py 渲染前
+    `render_series = {**series, **obs}`，并由 **G9** 盯着「库里有数据 → 交付物必须有落点」。
+    再加新节时，先确认它读的是合并后的序列，别只读 series。

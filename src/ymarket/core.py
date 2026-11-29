@@ -441,3 +441,225 @@ def asof_by_market(today: dict) -> Dict[str, str]:
         if ds:
             out[mkey] = max(ds)
     return out
+
+
+# ------------------------------------------------------------------ 机会窗
+# 「机会」不是一个数字，是三个问题的合取：便宜吗（估值）、别人怕吗（恐慌）、
+# 钱和盈利允许它现在兑现吗（流动性 / 盈利趋势）。前两个压成排序键，
+# 后两个只作为**条件**单列——把它们塞进一个总分，等于用黑箱替代判断。
+#
+# 排序键的机会窗分 = 0.5×恐慌分 + 0.5×(100−估值分位)。
+# 它的用途只有一个：决定表里谁排第一。它不是收益预测，也没有回测过。
+OPP_PANIC_W = 0.5      # 排序键里恐慌占的权重，另一半留给估值
+OPP_HOT = 60.0         # 与报告「≥60 算高位」保持一致，别另开一套阈值
+OPP_LOOSE = 70.0       # 宽松分位 ≥70 记为「宽松」
+OPP_TIGHT = 30.0       # 宽松分位 ≤30 记为「偏紧」
+
+ZONES = {
+    "opp": "机会区",
+    "trap": "陷阱区",
+    "wait": "等待区",
+    "avoid": "回避区",
+}
+
+
+def shown_pct(metric: dict, series: Dict[str, Series], date: str,
+              window: int, base_min_obs: int):
+    """一条 watchlist 指标 → (值, 原始分位, 展示分位, 数据日, 样本数)。
+
+    展示分位按 metric["invert"] 翻转（流动性族要「越高越宽松」）。
+    样本不够返回 None，而不是拿半个窗口硬算一个分位。
+    """
+    s = series.get(metric.get("key"))
+    if not s:
+        return None
+    hit = latest_on(s, date)
+    if not hit:
+        return None
+    asof, value = hit
+    hist = [v for d, v in s if d <= asof]
+    mo = int(metric.get("min_obs") or base_min_obs)
+    p = pct_rank(hist, value, window, mo)
+    if p is None:
+        return None
+    shown = 100.0 - p if metric.get("invert") else p
+    return (value, p, shown, asof, len(hist))
+
+
+def valuation_keys(cfg: dict) -> set:
+    """被某个市场当作估值 / ERP / 盈利用的 watchlist 键。
+
+    这些键在「估值 × 恐慌」和「机会窗」两节里已经出现过，再进「跨资产观察」
+    就是同一份数据用两种措辞各说一遍——读者会以为是两个指标。
+    """
+    keys = set()
+    for m in (cfg.get("markets") or {}).values():
+        for field in ("valuation", "erp", "earnings"):
+            if m.get(field):
+                keys.add(m[field])
+    return keys
+
+
+def liquidity_light(cfg: dict, series: Dict[str, Series], date: str) -> dict:
+    """把流动性族压成一盏灯：宽松 / 中性 / 偏紧。
+
+    判据是「多数派」而不是加权平均：这些指标量纲不同，求平均没有意义，
+    但「7 项里有 5 项在偏紧侧」是一句站得住的话。
+    """
+    st = cfg["settings"]
+    window, base = int(st["pct_window"]), int(st["min_obs"])
+    rows = []
+    for metric in cfg.get("watchlist") or []:
+        if metric.get("family") != "流动性":
+            continue
+        r = shown_pct(metric, series, date, window, base)
+        if r is None:
+            continue
+        value, _p, shown, asof, n = r
+        rows.append({
+            "key": metric["key"],
+            "label": metric.get("label", metric["key"]),
+            "value": value,
+            "loose": shown,
+            "asof": asof,
+            "window": window_label([0] * n, window),
+        })
+    loose = sum(1 for r in rows if r["loose"] >= OPP_LOOSE)
+    tight = sum(1 for r in rows if r["loose"] <= OPP_TIGHT)
+    n = len(rows)
+    if not n:
+        tone = None
+    elif loose > tight and loose * 2 >= n:
+        tone = "宽松"
+    elif tight > loose and tight * 2 >= n:
+        tone = "偏紧"
+    else:
+        tone = "中性"
+    return {"tone": tone, "loose": loose, "tight": tight, "n": n, "rows": rows}
+
+
+def opportunity(cfg: dict, series: Dict[str, Series], today: dict, date: str) -> dict:
+    """机会窗：把「恐慌 × 估值」压成排序列，并把兑现条件单列出来。"""
+    st = cfg["settings"]
+    window, base = int(st["pct_window"]), int(st["min_obs"])
+    liq = liquidity_light(cfg, series, date)
+    watch = {m["key"]: m for m in (cfg.get("watchlist") or [])}
+
+    rows: List[dict] = []
+    for mkey, m in cfg["markets"].items():
+        vkey = m.get("valuation")
+        if not vkey:
+            continue
+        s_v = series.get(vkey)
+        if not s_v:
+            continue
+        hit = latest_on(s_v, date)
+        if not hit:
+            continue
+        asof, pe = hit
+        hist = [v for d, v in s_v if d <= asof]
+        p = pct_rank(hist, pe, window, base)
+        if p is None:
+            continue
+
+        score = (today.get(mkey) or {}).get("score")
+
+        erp = erp_p = None
+        ekey = m.get("erp")
+        if ekey and series.get(ekey):
+            hit_e = latest_on(series[ekey], date)
+            if hit_e:
+                ehist = [v for d, v in series[ekey] if d <= hit_e[0]]
+                erp = hit_e[1]
+                erp_p = pct_rank(ehist, erp, window, base)
+
+        earn = earn_p = None
+        nkey = m.get("earnings")
+        if nkey and nkey in watch:
+            r = shown_pct(watch[nkey], series, date, window, base)
+            if r is not None:
+                earn, earn_p = r[0], r[1]
+
+        hot = score is not None and score >= OPP_HOT
+        cheap = p < 50.0
+        zone = ("opp" if hot and cheap else
+                "trap" if hot else
+                "wait" if cheap else "avoid")
+        opp = None if score is None else round(
+            OPP_PANIC_W * score + (1.0 - OPP_PANIC_W) * (100.0 - p), 1)
+
+        # 兑现条件：只写可以从数据里判出来的事实，不写「建议关注」这类话。
+        conds: List[str] = []
+        if liq["tone"] == "偏紧":
+            conds.append("流动性偏紧（{}/{} 项在紧侧）：折价可能继续扩大，兑现要等"
+                         .format(liq["tight"], liq["n"]))
+        elif liq["tone"] == "宽松":
+            conds.append("流动性宽松（{}/{} 项在松侧）：折价有修复的钱".format(
+                liq["loose"], liq["n"]))
+        if earn_p is not None:
+            if earn_p <= 40:
+                conds.append("盈利同比 {:.1f}%（{:.0f} 分位，仍在下台阶）：便宜可能有基本面原因"
+                             .format(earn, earn_p))
+            elif earn_p >= 60:
+                conds.append("盈利同比 {:.1f}%（{:.0f} 分位，在改善）：更像杀估值，不是杀盈利"
+                             .format(earn, earn_p))
+            else:
+                conds.append("盈利同比 {:.1f}%（{:.0f} 分位，中位附近）：不构成方向证据"
+                             .format(earn, earn_p))
+        if erp_p is not None:
+            conds.append("ERP {value:+.2f}%（{p:.0f} 分位）：{txt}".format(
+                value=erp, p=erp_p,
+                txt="相对债券的补偿仍然充足" if erp_p >= 50 else "相对债券的补偿偏薄"))
+        if not conds:
+            conds.append("缺盈利与风险溢价数据，只有「恐慌 + 估值」两条，证据不完整")
+
+        # 失效条件：写成可观测的阈值，而不是「注意风险」。
+        breaks = ["估值分位回到 50 上方（价格修复完成）"]
+        if erp_p is not None:
+            breaks.append("ERP 分位掉到 25 以下（相对债券失去补偿）")
+        if earn_p is not None and earn_p <= 40:
+            breaks.append("盈利同比继续下台阶（便宜变成更便宜）")
+
+        verdict = {
+            "opp": "恐慌给了折价",
+            "trap": "跌了，但还没跌到位",
+            "wait": "便宜，但没人怕",
+            "avoid": "又贵又不慌",
+        }[zone]
+
+        rows.append({
+            "market": mkey,
+            "name": m["name"],
+            "score": score,
+            "band": band_of(score)[0],
+            "color": band_of(score)[1],
+            "pe": pe,
+            "val_pct": p,
+            "val_asof": asof,
+            "val_window": window_label(hist, window),
+            "erp": erp,
+            "erp_pct": erp_p,
+            "earn": earn,
+            "earn_pct": earn_p,
+            "zone": zone,
+            "zone_text": ZONES[zone],
+            "opp": opp,
+            "verdict": verdict,
+            "conds": conds,
+            "breaks": breaks,
+        })
+
+    rows.sort(key=lambda r: (r["opp"] is None, -(r["opp"] or 0.0)))
+    in_opp = [r for r in rows if r["zone"] == "opp"]
+    top = rows[0] if rows else None
+
+    if not rows:
+        summary = "估值数据不足（每个市场至少要 {} 个月度 PE 点），机会窗暂缺".format(base)
+    elif in_opp:
+        summary = "机会区 {} 个：{}".format(
+            len(in_opp), "、".join(r["name"] for r in in_opp))
+    else:
+        summary = ("没有市场同时满足「恐慌 ≥{:.0f}」和「估值分位 <50」——"
+                   "恐慌没有换来折价，或折价还没换来看跌情绪".format(OPP_HOT))
+
+    return {"rows": rows, "top": top, "in_opp": in_opp, "liq": liq, "summary": summary}

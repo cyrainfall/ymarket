@@ -162,10 +162,19 @@ def main() -> int:
     conn.commit()
     history = core.load_score_history(conn)
 
+    # 交付物要看**全部已落库的序列**，不只是这一轮重算出的指标。
+    # build_metrics 只产出 metrics 里声明的维度；估值（val_*）、盈利（val_cn_eps_yoy）
+    # 和流动性（liq_*）是由 ingest / watchlist 写进库的，不在它的输出里。
+    # 只把 series 递下去，build 路径上的「估值 × 恐慌」象限和机会窗就会整节变空，
+    # 而 --no-fetch 路径（series=obs）看起来又是好的 —— 这种「一条路径能跑、另一条不能」
+    # 的错，靠手测最容易漏。obs 已经 upsert 过今年的新值，合并不会让旧值盖掉新值。
+    render_series = {**series, **obs}
+
     log("→ 渲染")
-    md = report.build_report(cfg, meta, series, scored, date, status, notes, history)
-    digest = report.build_digest(cfg, series, scored, date, status, history)
-    page = dashboard.build_dashboard(cfg, series, scored, date, status, notes, history)
+    md = report.build_report(cfg, meta, render_series, scored, date, status, notes, history)
+    digest = report.build_digest(cfg, render_series, scored, date, status, history)
+    page = dashboard.build_dashboard(
+        cfg, render_series, scored, date, status, notes, history)
 
     out = paths.deliver_dir(date)
     out.mkdir(parents=True, exist_ok=True)
