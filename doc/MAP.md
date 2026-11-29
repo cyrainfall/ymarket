@@ -48,10 +48,15 @@ report / dashboard         deliver/<date>/{report.md, dashboard.html, digest.txt
    等累计满 60 个交易日（约 2026-03 中），要把 `expect_coverage` 改到 `0.85`
    并跑 `make caliber-approve`。**这是个会过期的基线**，不主动维护就会永远低估。
 
-3. **MOVE 和 10Y 依赖 Yahoo，本机被限流。** 每次跑都在 429，靠磁盘缓存降级，
-   美股 coverage 从 1.00 掉到 0.88。`coverage_warn_gap` 只有 0.005，所以
-   `make chain` 会给一条 warn 而不是 error。真正的解是换源（ICE 数据要授权），
-   暂时接受。
+3. ~~MOVE 和 10Y 依赖 Yahoo，本机被限流~~ **已解决（2026-11-29）。**
+   10Y 之前就换成了 FRED `DGS10`；MOVE 是 ICE 的授权指数，FRED/东财都没有，
+   Yahoo 对它限流最重，已改用 **FRED `DGS10` 的 20 日已实现波动率**——
+   同样是「利率市场的波动」，数据源稳定、可重算、不依赖第三方聚合。
+   美股 coverage 回到 1.00，`make verify` 从「全绿带一条 warn」变成全绿。
+
+   Yahoo 的处理也修了：它对同一 URL 的成功率约 87%（间歇抖动，不是永久失效），
+   且**模块级 requests.Session 的复用连接会被单独标记 429，而新建 session 正常**。
+   现在 `fetch_yahoo` 主机轮询 + 短间隔多次重试。仍失败才降级到缓存。
 
 4. **`generated/archive/` 不进指纹。** 只有 `deliver/` 被 G7 看守。理由是归档是
    数据流不是交付物，每天覆盖；代价是归档被手改不会立刻红，只能靠 git diff 发现。

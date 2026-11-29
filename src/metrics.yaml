@@ -40,7 +40,12 @@ markets:
       - {key: us_skew, label: SKEW,          family: 尾部,   raw: "cboe:SKEW", w: 0.13}
       - {key: us_vts,  label: VIX/VIX3M,     family: 期限,   w: 0.17,
          transform: {op: ratio, num: "cboe:VIX", den: "cboe:VIX3M", mult: 1.0}}
-      - {key: us_move, label: MOVE,          family: 利率,   raw: "yahoo:^MOVE", w: 0.12}
+      # MOVE 是 ICE 的授权指数：FRED 没有、东财没有、Yahoo 对它的限流最重
+      # （实测本机模块级 session 稳定 429，而新建 session 200）。
+      # 改用 10Y 收益率的 20 日已实现波动率：同样是「利率市场的波动」，
+      # 数据源是 FRED DGS10，稳定、可重算、不依赖第三方聚合。
+      - {key: us_move, label: 10Y已实现波动率, family: 利率,  raw: "fred:DGS10", w: 0.12,
+         transform: {op: vol20}}
       - {key: us_dd,   label: 标普回撤60日,   family: 回撤,   raw: "em:100.SPX",  w: 0.13, transform: {op: dd60}}
       - {key: us_vol,  label: 标普20日波动率, family: 波动率, raw: "em:100.SPX",  w: 0.10, transform: {op: vol20}}
 

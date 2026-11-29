@@ -139,11 +139,35 @@ def fetch_em_kline(secid: str) -> Series:
 
 
 # ------------------------------------------------------------------ Yahoo（限速）
-def fetch_yahoo(symbol: str, rng: str = "5y") -> Series:
+def fetch_yahoo(symbol: str, rng: str = "5y", attempts: int = 5) -> Series:
+    """Yahoo 的 429 是间歇性抖动，不是永久失效。
+
+    实测（2026-11-29）：同一 URL、同一请求头连发 8 次，200 占比 ~87%，
+    个别请求还会 ReadTimeout——但下一次立刻就好。之前用 tries=1 一次判死，
+    把 ^MOVE 记成长期 FAIL，美股 coverage 常年 0.88，G4 天天告警却没人修。
+
+    策略：短间隔多次（0.8s × 5 轮），理论成功率 ≈ 1 - 0.13^5。仍失败才交给
+    上层降级到磁盘缓存。主机也轮询 query1/query2：两者限流互相独立。
+    """
     from urllib.parse import quote as _q
 
-    url = "https://query2.finance.yahoo.com/v8/finance/chart/" + _q(symbol, safe="")
-    r = http_get(url, params={"range": rng, "interval": "1d"}, tries=1, timeout=15)
+    sym = _q(symbol, safe="")
+    # query1 与 query2 的限流是各自独立的：实测同一条 ^MOVE，query2 稳定 429、
+    # query1 连发 3 次全 200。所以轮询两台主机，而不是在单台上傻等。
+    hosts = ("query1", "query2")
+    last = None
+    for i in range(attempts):
+        host = hosts[i % len(hosts)]
+        url = f"https://{host}.finance.yahoo.com/v8/finance/chart/" + sym
+        try:
+            r = http_get(url, params={"range": rng, "interval": "1d"}, tries=1, timeout=15)
+            break
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if i < attempts - 1:
+                time.sleep(0.8)   # 抖动是瞬时的，短间隔多次比长间隔少数次划算
+    else:
+        raise RuntimeError(str(last) if last else "yahoo failed")
     data = r.json()["chart"]["result"][0]
     offset = int(data["meta"].get("gmtoffset") or 0)
     ts = data.get("timestamp") or []

@@ -1,5 +1,5 @@
 {
-  "approved_at": "2026-11-29 22:08:32",
+  "approved_at": "2026-11-29 22:30:25",
   "approved_by": "cyx",
   "caliber": {
     "markets": {
@@ -177,10 +177,10 @@
           {
             "den": null,
             "key": "us_move",
-            "label": "MOVE",
+            "label": "10Y已实现波动率",
             "num": null,
-            "op": "identity",
-            "raw": "yahoo:^MOVE",
+            "op": "vol20",
+            "raw": "fred:DGS10",
             "w": 0.12
           },
           {
@@ -279,6 +279,6 @@
       }
     ]
   },
-  "hash": "42fc96e038213a707ca98b78dbf800f995f4b6dc81f365c768aeb1227cf1c71d",
+  "hash": "d26f7e40c5d55d003dae3497178fabaa107a34c52d2bbd763031e9b2a0023903",
   "note": "由 make caliber-approve 写入；改 metrics.yaml 后必须重新确认"
 }
