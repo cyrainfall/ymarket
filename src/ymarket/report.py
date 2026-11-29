@@ -258,10 +258,14 @@ def build_digest(
         asof, value = hit
         hist = [v for d, v in s if d <= asof]
         p = pct_rank(hist, value, st["pct_window"], st["min_obs"])
-        wl.append(f"{metric['label']} {_fmt(value)}（{_pct_str(p)}）")
+        wl.append((metric["label"], value, p))
     if wl:
+        # 按「离中位多远」排序：摘要的价值在最极端的那几个，而不是配置里的前几个。
+        # 按顺序截断会把刚补上的信用利差（常年排在列表末尾）永远挡在外面。
+        wl.sort(key=lambda x: (x[2] is None, -abs((x[2] if x[2] is not None else 50.0) - 50.0)))
         L.append("")
-        L.append("跨资产：" + " · ".join(wl[:4]))
+        L.append("跨资产：" + " · ".join(
+            f"{lbl} {_fmt(v)}（{_pct_str(p)}）" for lbl, v, p in wl[:5]))
 
     fails = [k for k, v in status.items() if v.startswith("FAIL") or v.startswith("SKIP")]
     if fails:

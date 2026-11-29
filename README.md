@@ -23,7 +23,9 @@ make verify-all    # 全绿 + 刷新状态基线
 ```
 
 依赖：`requests`、`PyYAML`。Python 3.9+。
-可选：`export FRED_API_KEY=...` 才会采高收益债利差（HY OAS），否则自动跳过并标 `SKIP`。
+
+**密钥**：把 `FRED_API_KEY=...` 写进仓库根的 `.env`（已 gitignore，`chmod 600`）。
+`src/daily.py` 启动时读它，环境变量优先。没有 key 时高收益债利差会自动跳过并标 `SKIP`。
 
 ## 目录
 

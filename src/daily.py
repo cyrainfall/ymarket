@@ -39,9 +39,22 @@ MANIFEST_INPUTS = [
 ]
 
 
+def load_dotenv(path: Path) -> None:
+    """读项目根的 .env（不进 git）。已经存在的环境变量优先，不覆盖。"""
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
 def bootstrap():
     """把 cwd 钉在项目根，再 import 布局与业务代码。"""
     os.chdir(ROOT)
+    load_dotenv(ROOT / ".env")
     sys.path.insert(0, str(ROOT / "src"))
     sys.path.insert(0, str(ROOT / "tools"))
     import paths  # noqa: PLC0415
