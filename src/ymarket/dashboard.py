@@ -70,9 +70,6 @@ th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line)}
 th{color:var(--tx3);font-weight:500;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
 td.num,th.num{text-align:right;font-family:ui-monospace,Menlo,monospace}
 tbody tr:hover{background:#16203a}
-.hm td{padding:0;height:34px}
-.hm th{white-space:nowrap}
-.hm .mkt{padding:7px 12px;color:var(--tx2);white-space:nowrap}
 .cell{
   display:flex;align-items:center;justify-content:center;height:34px;
   font-family:ui-monospace,Menlo,monospace;font-size:11.5px;font-weight:600;
@@ -91,11 +88,27 @@ tbody tr:hover{background:#16203a}
 .note ul{margin:6px 0 0 16px}
 .note li{margin:3px 0}
 footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);color:var(--tx3);font-size:11.5px}
-.scrollx{overflow-x:auto;padding-bottom:2px;mask-image:linear-gradient(to right,#000 calc(100% - 26px),transparent)}
-.scrollx table{min-width:max-content}
-.legend{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;color:var(--tx3);font-size:11px}
-.legend i{display:inline-block;width:16px;height:9px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.legend{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:12px;color:var(--tx3);font-size:11.5px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.dotplot{display:block;width:100%;height:auto;margin-top:2px}
+.cap{margin-top:10px;color:var(--tx3);font-size:11.5px;line-height:1.7}
 """
+
+
+# ------------------------------------------------------------------ 维度族
+# 颜色编码「维度族」，位置编码「分位」——两件事各用一条视觉通道，不互相干扰。
+# 这是把稀疏网格换成点阵图的理由：网格里颜色只能编码分位，行列又不同构，
+# 结果就是 80% 的格子是空的；点阵图没有空格，且维度族一眼可分。
+FAMILY_COLORS = {
+    "波动率": "#4e8ef7",
+    "尾部": "#b06bf2",
+    "期限": "#f2a33c",
+    "回撤": "#e05c5c",
+    "广度": "#3fbf8f",
+    "情绪": "#e0c341",
+    "利率": "#5fb4c9",
+    "其他": "#8a94a6",
+}
 
 
 # ------------------------------------------------------------------ 绘图零件
@@ -170,6 +183,139 @@ def _dims_block(dims: List[dict]) -> str:
     return '<div class="dims">' + "".join(out) + "</div>"
 
 
+def _dotplot(cfg: dict, today: dict, order: List[str], fam_of: dict) -> str:
+    """每市场一行，横轴是历史分位，一个点一个维度。
+
+    为什么不是网格：各市场指标不同构，强行对齐成表会有 80% 空单元格
+    （5 个市场共 19 个维度，并集 16 列、只填满 14 格）。点阵图没有空格，
+    且能把「这个市场的恐慌集中在哪一维度」直接看出来。
+    """
+    row_h, top = 46.0, 40.0
+    x0, x1 = 72.0, 700.0
+    w = 900.0
+    h = top + row_h * len(order) + 8
+    span = x1 - x0
+
+    def X(p: float) -> float:
+        return x0 + span * max(0.0, min(100.0, p)) / 100.0
+
+    out: List[str] = [
+        f'<svg class="dotplot" viewBox="0 0 {w:.0f} {h:.0f}" role="img" '
+        f'aria-label="各市场维度分位分布">'
+    ]
+    # 区间背景：左边空不代表没画，代表"没有市场处在平静区"
+    out.append(
+        f'<rect x="{X(0):.1f}" y="28" width="{X(40) - X(0):.1f}" height="{h - 32:.1f}" '
+        f'fill="#2e9e6b" opacity=".055"/>'
+    )
+    out.append(
+        f'<rect x="{X(85):.1f}" y="28" width="{X(100) - X(85):.1f}" height="{h - 32:.1f}" '
+        f'fill="#d64545" opacity=".085"/>'
+    )
+    out.append(
+        f'<text x="{(X(85) + X(100)) / 2:.1f}" y="18" text-anchor="middle" '
+        f'style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#b06060">恐慌区</text>'
+    )
+    out.append(
+        f'<text x="{(X(0) + X(40)) / 2:.1f}" y="18" text-anchor="middle" '
+        f'style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#4a7d65">平静区</text>'
+    )
+
+    # 轴与参考线
+    for t in (0, 25, 50, 75, 100):
+        x = X(t)
+        out.append(
+            f'<text x="{x:.1f}" y="24" text-anchor="middle" '
+            f'style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">{t}</text>'
+        )
+        stroke = "#2a3a5c" if t in (0, 50, 100) else "#1c2740"
+        dash = "" if t in (0, 100) else ' stroke-dasharray="3 4"'
+        out.append(
+            f'<line x1="{x:.1f}" y1="30" x2="{x:.1f}" y2="{h - 4:.1f}" '
+            f'stroke="{stroke}" stroke-width="1"{dash}/>'
+        )
+
+    for i, mkey in enumerate(order):
+        v = today.get(mkey) or {}
+        y = top + i * row_h
+        yc = y + row_h / 2
+        if i % 2 == 0:
+            out.append(
+                f'<rect x="0" y="{y:.1f}" width="{w:.0f}" height="{row_h:.1f}" '
+                f'fill="#101828" opacity=".55"/>'
+            )
+        name = cfg["markets"][mkey]["name"]
+        out.append(
+            f'<text x="4" y="{yc - 2:.1f}" style="font:12.5px -apple-system,'
+            f'PingFang SC,sans-serif;fill:#e6ecf7;font-weight:600">{html.escape(name)}</text>'
+        )
+
+        dims = [d for d in (v.get("dims") or []) if d["w"] > 0]
+        scored = [d for d in dims if d["pctile"] is not None]
+        pending = [d for d in dims if d["pctile"] is None]
+        if pending:
+            out.append(
+                f'<text x="4" y="{yc + 13:.1f}" style="font:9px -apple-system,'
+                f'PingFang SC,sans-serif;fill:#64748b">缺 {len(pending)} 维</text>'
+            )
+
+        # 同位置的点要错开，否则 us_vix 和 us_vts 都是 92 会完全重叠
+        offsets = (0.0, -12.0, 12.0, -23.0, 23.0, -32.0, 32.0)
+        placed: List[tuple[float, float]] = []
+        for d in sorted(scored, key=lambda x: x["pctile"]):
+            x = X(d["pctile"])
+            yy = yc
+            for off in offsets:
+                cand = yc + off
+                if all(abs(x - px) > 11 or abs(cand - py) > 9 for px, py in placed):
+                    yy = cand
+                    break
+            placed.append((x, yy))
+            fam = fam_of.get(d["key"], "其他")
+            color = FAMILY_COLORS.get(fam, FAMILY_COLORS["其他"])
+            tip = f'{d["label"]}：分位 {d["pctile"]:.0f}（{fam}）'
+            if d["pctile"] >= 85:
+                out.append(
+                    f'<circle cx="{x:.1f}" cy="{yy:.1f}" r="10" fill="none" '
+                    f'stroke="{color}" stroke-width="1" stroke-opacity=".28"/>'
+                )
+            out.append(
+                f'<circle cx="{x:.1f}" cy="{yy:.1f}" r="6" fill="{color}" '
+                f'stroke="#0b1020" stroke-width="1.2"><title>{html.escape(tip)}</title></circle>'
+            )
+
+        if scored:
+            top_d = max(scored, key=lambda x: x["pctile"])
+            tx, ty = X(top_d["pctile"]), yc - 17
+            if ty < y + 8:                      # 顶到行上沿就改放到点下方
+                ty = min(yc + 22, y + row_h - 4)
+            anchor = "middle"
+            if tx > x1 - 30:
+                anchor, tx = "end", tx + 2
+            out.append(
+                f'<text x="{tx:.1f}" y="{ty:.1f}" text-anchor="{anchor}" '
+                f'style="font:9px -apple-system,PingFang SC,sans-serif;fill:#8fa0bb">'
+                f'{html.escape(top_d["label"])} {top_d["pctile"]:.0f}</text>'
+            )
+
+        score = v.get("score")
+        band, color = band_of(score)
+        if score is not None:
+            out.append(
+                f'<text x="{w - 6:.0f}" y="{yc + 6:.1f}" text-anchor="end" '
+                f'style="font:700 18px ui-monospace,Menlo,monospace;fill:{color}">'
+                f'{score:.0f}</text>'
+            )
+        out.append(
+            f'<text x="{w - 44:.0f}" y="{yc + 5:.1f}" text-anchor="end" '
+            f'style="font:10px -apple-system,PingFang SC,sans-serif;fill:#64748b">'
+            f'{band}</text>'
+        )
+
+    out.append("</svg>")
+    return "\n".join(out)
+
+
 # ------------------------------------------------------------------ 主函数
 def build_dashboard(
     cfg: dict,
@@ -234,43 +380,30 @@ def build_dashboard(
     cards_html = f'<section><h2>各市场恐慌分 <small>0–100，历史分位加权</small></h2>' \
                  f'<div class="grid">{"".join(cards)}</div></section>'
 
-    # ---- heatmap
-    all_labels: List[str] = []
+    # ---- 维度分布点阵图
+    fam_of = {}
+    for m in cfg["markets"].values():
+        for mt in m["metrics"]:
+            fam_of[mt["key"]] = mt.get("family", "其他")
+    dot = _dotplot(cfg, today, order, fam_of)
+
+    fams_used = []
     for mkey in order:
         for d in (today.get(mkey) or {}).get("dims") or []:
-            if d["w"] > 0 and d["label"] not in all_labels:
-                all_labels.append(d["label"])
-    head_cells = "".join(f'<th class="num">{html.escape(l)}</th>' for l in all_labels)
-    body_rows = []
-    for mkey in order:
-        v = today.get(mkey) or {}
-        by_label = {d["label"]: d for d in (v.get("dims") or [])}
-        cells = []
-        for l in all_labels:
-            d = by_label.get(l)
-            if d is None:
-                cells.append('<td class="hm"></td>')
-                continue
-            if d["pctile"] is None:
-                cells.append('<td class="hm"><div class="cell na">·</div></td>')
-                continue
-            bg, fg = _pcolor(d["pctile"])
-            cells.append(
-                f'<td class="hm"><div class="cell" style="background:{bg};color:{fg}">'
-                f'{d["pctile"]:.0f}</div></td>'
-            )
-        body_rows.append(
-            f'<tr><td class="mkt">{html.escape(cfg["markets"][mkey]["name"])}</td>'
-            + "".join(cells) + "</tr>"
-        )
-    legend = ""
-    for lv in (0, 20, 40, 60, 80, 95):
-        bg, _ = _pcolor(lv)
-        legend += f'<span><i style="background:{bg}"></i>{lv}</span>'
-    heat = f"""<section><h2>维度分位矩阵 <small>数字即分位，越高越恐慌</small></h2>
-<div class="scrollx"><table class="hm"><thead><tr><th>市场</th>{head_cells}</tr></thead>
-<tbody>{''.join(body_rows)}</tbody></table></div>
-<div class="legend"><span>分位</span>{legend}</div></section>"""
+            f = fam_of.get(d["key"], "其他")
+            if d["w"] > 0 and f not in fams_used:
+                fams_used.append(f)
+    fam_legend = "".join(
+        f'<span><i style="background:{FAMILY_COLORS.get(f, "#8a94a6")}"></i>{html.escape(f)}</span>'
+        for f in sorted(fams_used, key=lambda x: list(FAMILY_COLORS).index(x)
+                        if x in FAMILY_COLORS else 99)
+    )
+    heat = f"""<section><h2>维度分布 <small>每一个点是一个维度</small></h2>
+{dot}
+<div class="legend">{fam_legend}</div>
+<div class="cap">横轴 = 该指标的历史分位（0 最平静，100 最恐慌），竖线是 0/50/100 参考线；
+颜色 = 维度族。同一市场上位置越靠右、且点越多的族，就是这次恐慌的主因。
+标灰的「缺 N 维」表示该维度样本还不够、暂时出不了分位。</div></section>"""
 
     # ---- watchlist
     wrow = []
