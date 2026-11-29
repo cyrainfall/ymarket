@@ -97,7 +97,7 @@ def _as_dict(series: Series) -> Dict[str, float]:
     return {d: v for d, v in series}
 
 
-_PROTOCOLS = ("cboe:", "em:", "yahoo:", "kraken:", "crypto:", "fred:", "mx:")
+_PROTOCOLS = ("cboe:", "em:", "yahoo:", "kraken:", "crypto:", "fred:", "mx:", "edb:", "mxapi:")
 
 
 def _stripped(key: str) -> str:

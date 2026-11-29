@@ -13,9 +13,10 @@
     "hk_vol": 8997,
     "jp_dd": 9724,
     "jp_vol": 9704,
-    "liq_cn_gap": 10,
-    "liq_cn_m1": 22,
-    "liq_cn_m2": 10,
+    "liq_cn_gap": 226,
+    "liq_cn_m1": 226,
+    "liq_cn_m2": 226,
+    "liq_cn_pmi": 226,
     "liq_nfci": 312,
     "liq_res": 313,
     "liq_rrp": 1496,
@@ -28,7 +29,7 @@
     "us_vvix": 5156,
     "val_cn10y": 1,
     "val_cn_eps": 17,
-    "val_cn_eps_yoy": 16,
+    "val_cn_eps_yoy": 43,
     "val_erp_cn": 1,
     "val_erp_hk": 73,
     "val_erp_us": 73,
@@ -42,6 +43,6 @@
     "w_tnx": 1498,
     "w_vxeem": 3946
   },
-  "total": 146469,
-  "updated_at": "2026-11-29 23:26:35"
+  "total": 147358,
+  "updated_at": "2026-11-29 23:45:28"
 }

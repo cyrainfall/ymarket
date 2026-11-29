@@ -52,7 +52,6 @@ markets:
   cn:
     name: A股
     valuation: val_hs300_pe
-    erp: val_erp_cn
     # 跌停家数/下跌占比/成交额放大没有历史接口，只能每天攒；跑满 60 个交易日后
     # 应改成 0.85（成交额放大需要 20 个样本）。改这里等于认下新的覆盖率基线。
     expect_coverage: 0.40
@@ -109,23 +108,27 @@ watchlist:
 
 # 估值：来自 mx-ds-mcp，由 tools/ingest_valuation.py 写进 state（脚本抓不到）。
 # 方向与恐慌相反——分位越高越贵，不是越危险；报告里单独成节，不进恐慌分。
-  - {key: val_hs300_pe, label: 沪深300 PE, raw: "mx:val_hs300_pe"}
-  - {key: val_hsi_pe,   label: 恒生 PE,    raw: "mx:val_hsi_pe"}
-  - {key: val_spx_pe,   label: 标普500 PE, raw: "mx:val_spx_pe"}
+  # 走妙想 Skills API（MX_APIKEY，按每日调用次数计），不用 mx-ds-mcp 的积分。
+  # 单次只回约 24 个月，历史靠 src/backfill/valuation.json 一次性灌进库，
+  # 之后每天增量更新最近的日期，两者按日期共存。
+  - {key: val_hs300_pe, label: 沪深300 PE,
+     raw: "mxapi:沪深300指数近24个月每月末的市盈率PE(TTM)"}
+  - {key: val_hsi_pe,   label: 恒生 PE,
+     raw: "mxapi:恒生指数近24个月每月末的市盈率PE(TTM)"}
+  - {key: val_spx_pe,   label: 标普500 PE,
+     raw: "mxapi:标普500指数近24个月每月末的市盈率PE(TTM)"}
 
 # 股权风险溢价 = 盈利收益率(100/PE) − 本币无风险利率（百分点）。越高越便宜。
 # 港股用美债（联系汇率），A股 用中债。中债 10Y 目前只有当日值、日频积累中，
 # 所以 A股 ERP 暂时只有水平值、没有分位。
-  - {key: val_cn10y,    label: 中国10Y国债, raw: "mx:val_cn10y"}
-  - {key: val_erp_cn,   label: A股风险溢价,  transform: {op: erp, num: "mx:val_hs300_pe", den: "mx:val_cn10y"}}
-  - {key: val_erp_hk,   label: 港股风险溢价, transform: {op: erp, num: "mx:val_hsi_pe",   den: "fred:DGS10"}}
-  - {key: val_erp_us,   label: 美股风险溢价, transform: {op: erp, num: "mx:val_spx_pe",   den: "fred:DGS10"}}
+  - {key: val_erp_hk,   label: 港股风险溢价, transform: {op: erp, num: "mxapi:恒生指数近24个月每月末的市盈率PE(TTM)",   den: "fred:DGS10"}}
+  - {key: val_erp_us,   label: 美股风险溢价, transform: {op: erp, num: "mxapi:标普500指数近24个月每月末的市盈率PE(TTM)",   den: "fred:DGS10"}}
 
 # 盈利趋势：EPS(TTM) 同比增速。MCP 没有分析师一致预期，只有实际值，
 # 所以做不了「修正广度」，只能做「已经发生了的盈利趋势」——两者不等价，
 # 前者领先、后者滞后，但都是区分「杀估值」和「杀盈利」的证据。
 # 季度锚点只有 17 个，min_obs 必须单独放低，否则永远不出分位。
-  - {key: val_cn_eps_yoy, label: 沪深300盈利同比, raw: "mx:val_cn_eps",
+  - {key: val_cn_eps_yoy, label: 沪深300盈利同比, raw: "mxapi:沪深300指数近24个月每月末的每股收益EPS(TTM)",
      transform: {op: yoy}, min_obs: 8}
 
 # ── 流动性 ────────────────────────────────────────────────
@@ -135,8 +138,17 @@ watchlist:
   - {key: liq_nfci,  label: 芝加哥金融条件NFCI, raw: "fred:NFCI",     family: 流动性, invert: true}
   - {key: liq_rrp,   label: 隔夜逆回购RRP,      raw: "fred:RRPONTSYD", family: 流动性}
   - {key: liq_res,   label: 美联储准备金,        raw: "fred:WRESBAL",   family: 流动性}
-  - {key: liq_cn_m2, label: 中国M2同比,          raw: "mx:liq_cn_m2",   family: 流动性, min_obs: 8}
-  - {key: liq_cn_m1, label: 中国M1同比,          raw: "mx:liq_cn_m1",   family: 流动性, min_obs: 8}
+  # 中国宏观走东财 EDB 直连：无 key、无额度、226 个月历史（2008 起）。
+  # 之前用 mx-ds-mcp 只有 10 个点、还要烧积分，分位根本站不住。
+  - {key: liq_cn_m2, label: 中国M2同比,
+     raw: "edb:RPT_ECONOMY_CURRENCY_SUPPLY.BASIC_CURRENCY_SAME", family: 流动性}
+  - {key: liq_cn_m1, label: 中国M1同比,
+     raw: "edb:RPT_ECONOMY_CURRENCY_SUPPLY.CURRENCY_SAME",       family: 流动性}
   # 剪刀差收窄 = M1 追上 M2 = 钱在活化，是好事 → 要翻转
-  - {key: liq_cn_gap, label: 中国M2-M1剪刀差,    family: 流动性, min_obs: 8, invert: true,
-     transform: {op: sub, num: "mx:liq_cn_m2", den: "mx:liq_cn_m1"}}
+  - {key: liq_cn_gap, label: 中国M2-M1剪刀差,    family: 流动性, invert: true,
+     transform: {op: sub,
+                 num: "edb:RPT_ECONOMY_CURRENCY_SUPPLY.BASIC_CURRENCY_SAME",
+                 den: "edb:RPT_ECONOMY_CURRENCY_SUPPLY.CURRENCY_SAME"}}
+  # PMI 是领先指标：荣枯线 50 上下，和「恐慌」无关但和「盈利能不能修复」直接相关
+  - {key: liq_cn_pmi, label: 中国制造业PMI,
+     raw: "edb:RPT_ECONOMY_PMI.MAKE_INDEX", family: 流动性}

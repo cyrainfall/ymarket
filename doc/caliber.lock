@@ -1,5 +1,5 @@
 {
-  "approved_at": "2026-11-29 23:23:09",
+  "approved_at": "2026-11-29 23:42:12",
   "approved_by": "cyx",
   "caliber": {
     "markets": {
@@ -245,27 +245,17 @@
       {
         "key": "val_hs300_pe",
         "label": "沪深300 PE",
-        "raw": "mx:val_hs300_pe"
+        "raw": "mxapi:沪深300指数近24个月每月末的市盈率PE(TTM)"
       },
       {
         "key": "val_hsi_pe",
         "label": "恒生 PE",
-        "raw": "mx:val_hsi_pe"
+        "raw": "mxapi:恒生指数近24个月每月末的市盈率PE(TTM)"
       },
       {
         "key": "val_spx_pe",
         "label": "标普500 PE",
-        "raw": "mx:val_spx_pe"
-      },
-      {
-        "key": "val_cn10y",
-        "label": "中国10Y国债",
-        "raw": "mx:val_cn10y"
-      },
-      {
-        "key": "val_erp_cn",
-        "label": "A股风险溢价",
-        "raw": null
+        "raw": "mxapi:标普500指数近24个月每月末的市盈率PE(TTM)"
       },
       {
         "key": "val_erp_hk",
@@ -280,7 +270,7 @@
       {
         "key": "val_cn_eps_yoy",
         "label": "沪深300盈利同比",
-        "raw": "mx:val_cn_eps"
+        "raw": "mxapi:沪深300指数近24个月每月末的每股收益EPS(TTM)"
       },
       {
         "key": "liq_nfci",
@@ -300,20 +290,25 @@
       {
         "key": "liq_cn_m2",
         "label": "中国M2同比",
-        "raw": "mx:liq_cn_m2"
+        "raw": "edb:RPT_ECONOMY_CURRENCY_SUPPLY.BASIC_CURRENCY_SAME"
       },
       {
         "key": "liq_cn_m1",
         "label": "中国M1同比",
-        "raw": "mx:liq_cn_m1"
+        "raw": "edb:RPT_ECONOMY_CURRENCY_SUPPLY.CURRENCY_SAME"
       },
       {
         "key": "liq_cn_gap",
         "label": "中国M2-M1剪刀差",
         "raw": null
+      },
+      {
+        "key": "liq_cn_pmi",
+        "label": "中国制造业PMI",
+        "raw": "edb:RPT_ECONOMY_PMI.MAKE_INDEX"
       }
     ]
   },
-  "hash": "f9836e360f9f4745f34cecfdba6510b465eab4060d6d776a422853ad5312aca0",
+  "hash": "dcf301dc111a5f4d9ab7cb89c75a91456db312f217dcf094f5dbc0ac0c1951e1",
   "note": "由 make caliber-approve 写入；改 metrics.yaml 后必须重新确认"
 }

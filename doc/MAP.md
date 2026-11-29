@@ -134,6 +134,24 @@ report / dashboard         deliver/<date>/{report.md, dashboard.html, digest.txt
     `min_obs: 8` 让它们勉强能出分位，但「10 点窗口的分位」和「3 年窗口的分位」
     根本不是一回事——表格里「窗口」列已标出，别横向比。
 
+17. **已彻底摆脱 mx-ds-mcp，积分不再是限制。** 原来宏观走 `mx_macro_data`、
+    估值走 `mx_index_block_finance_data`，都按积分计费，拉一次 95 个月历史就烧掉一截。
+    现在分两条不烧积分的路：
+      · 中国宏观 → **东财 EDB 直连**（`edb:` 前缀，无 key、无额度、226 个月）
+      · 指数 PE / EPS → **妙想 Skills API**（`mxapi:` 前缀，MX_APIKEY，
+        按每日调用次数计，与 MCP 积分池分开）
+    2026-11-29 实测：`mkapi2.dfcfs.com/finskillshub/api/claw/query` 直连可用，
+    返回的 PE 13.66 / EPS 1.0785 与 MCP 完全一致。
+    **代价与边界**：mxapi 单次只回约 24 个月，更早的历史靠
+    `src/backfill/valuation.json` 一次性灌库，之后每天增量更新最近日期。
+    东财 EDB 没有社融和国债收益率的报表名（试过 10 余个候选都不存在）。
+
+18. **A股风险溢价（ERP）已移除。** 它的分母是中债 10Y，而中债 10Y 找不到
+    可维护的来源（FRED 中国长端序列全部 400、chinabond 接口参数对不上、
+    东财 EDB 无对应报表）。库里只有 1 个点，出不了分位。留一个养不动的指标
+    比没有更糟——它会永远显示「—」却占着口径。港股/美股 ERP 不受影响，
+    它们用 FRED `DGS10`。要做 A股 ERP，先解决中债 10Y 的源。
+
 ## 已知不做的事
 
 - 不做 backfill：`sources.py` 只取源能给的，不猜历史。

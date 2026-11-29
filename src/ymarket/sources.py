@@ -278,6 +278,127 @@ def fetch_crypto_fng() -> Series:
     return sorted(dedup.items())
 
 
+# ------------------------------------------------------------------ 东财宏观 EDB
+# 为什么不走 mx-ds-mcp：宏观要消耗积分，而且只回最近 10 个点；
+# 东财 EDB 是直连 HTTP、无 key、无额度、一次 226 个月。同一个 M2 同比，
+# 10 个点算不出可信分位，226 个点可以。
+EDB_URL = "https://datacenter-web.eastmoney.com/api/data/v1/get"
+EDB_HEADERS = {"Referer": "https://data.eastmoney.com/"}
+
+
+def fetch_edb(report: str, field: str) -> Series:
+    """取东财宏观报表的某个字段，返回 [(YYYY-MM, value), ...]。
+
+    raw key 形如 `edb:RPT_ECONOMY_CURRENCY_SUPPLY.BASIC_CURRENCY_SAME`
+    （报表名.字段名）。日期统一成 YYYY-MM——宏观只有月度粒度。
+    """
+    r = _session.get(
+        EDB_URL,
+        params={
+            "reportName": report,
+            "columns": "ALL",
+            "pageSize": 1000,
+            "pageNumber": 1,
+            "sortColumns": "REPORT_DATE",
+            "sortTypes": "-1",
+        },
+        headers=EDB_HEADERS,
+        timeout=25,
+    )
+    r.raise_for_status()
+    obj = r.json()
+    res = obj.get("result") or {}
+    rows = res.get("data") or []
+    if not rows:
+        raise RuntimeError(f"EDB {report} 无数据（{obj.get('message')}）")
+    if field not in rows[0]:
+        raise RuntimeError(
+            f"EDB {report} 没有字段 {field}；可用：{sorted(rows[0].keys())[:10]}"
+        )
+    out: Series = []
+    for row in rows:
+        raw_date = row.get("REPORT_DATE") or ""
+        val = row.get(field)
+        if not raw_date or val is None:
+            continue
+        out.append((raw_date[:7], float(val)))
+    out.sort(key=lambda x: x[0])
+    dedup: Dict[str, float] = {}
+    for d, v in out:
+        dedup[d] = v
+    return sorted(dedup.items())
+
+
+# ------------------------------------------------------------------ 妙想 Skills API
+# 为什么不走 mx-ds-mcp：MCP 按**积分**计费，拉一次 95 个月历史就烧掉一截；
+# 妙想 Skills 是同一个数据源的另一种接法，按**每日调用次数**限制、走 MX_APIKEY，
+# 与 MCP 积分池分开。这里直接打它背后的 API，不依赖 .dsh/skills 下的脚本文件，
+# 这样 daily.py 仍是自包含的纯脚本。
+MXAPI_URL = "https://mkapi2.dfcfs.com/finskillshub/api/claw/query"
+
+
+def fetch_mxapi(query: str, api_key: str) -> Series:
+    """用自然语言问句取一条序列。返回 [(YYYY-MM-DD, value), ...]。
+
+    响应结构：data.data.searchDataResultDTO.dataTableDTOList[0]
+        .table = {"headName": [日期...], "<指标编码>": [值...]}
+    日期列可能带 `(日)` `(月)` 后缀，值可能带 `倍` `元` 单位，都要剥掉。
+    """
+    r = _session.post(
+        MXAPI_URL,
+        headers={"Content-Type": "application/json", "apikey": api_key},
+        json={"toolQuery": query},
+        timeout=45,
+    )
+    r.raise_for_status()
+    obj = r.json()
+    if obj.get("status") != 0:
+        raise RuntimeError(f"mxapi status={obj.get('status')} {obj.get('message')}")
+
+    inner = ((obj.get("data") or {}).get("data") or {})
+    tables = (inner.get("searchDataResultDTO") or {}).get("dataTableDTOList") or []
+    if not tables:
+        raise RuntimeError("mxapi 返回里没有 dataTableDTOList（问句可能不被支持）")
+
+    best: Series = []
+    for t in tables:
+        tbl = t.get("table") or {}
+        heads = tbl.get("headName") or []
+        keys = [k for k in tbl if k != "headName"]
+        if not heads or not keys:
+            continue
+        vals = tbl[keys[0]] or []
+        out: Series = []
+        for d, v in zip(heads, vals):
+            dt_txt = str(d)[:10].replace("/", "-")
+            if len(dt_txt) != 10:
+                continue
+            num = _to_float(v)
+            if num is not None:
+                out.append((dt_txt, num))
+        if len(out) > len(best):
+            best = out
+    if not best:
+        raise RuntimeError("mxapi 表里没解析出数值")
+    best.sort(key=lambda x: x[0])
+    return best
+
+
+def _to_float(raw) -> float | None:
+    """'13.66倍' -> 13.66；'1.0785元' -> 1.0785；'--' -> None。"""
+    import re as _re  # noqa: PLC0415
+
+    if raw is None:
+        return None
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    text = str(raw).strip()
+    if text in ("", "-", "--", "—"):
+        return None
+    m = _re.search(r"-?\d+(?:\.\d+)?", text)
+    return float(m.group()) if m else None
+
+
 # ------------------------------------------------------------------ FRED
 def fetch_fred(series_id: str, api_key: str) -> Series:
     r = http_get(
@@ -372,6 +493,31 @@ def collect(needed_raw: List[str], log=print, cache_dir: str = CACHE_DIR):
             if s:
                 raw[key] = s
                 status.setdefault(key, f"ok {len(s)} obs")
+            continue
+
+        if proto == "mxapi":
+            api_key = os.environ.get("MX_APIKEY", "").strip()
+            if not api_key:
+                status[key] = "SKIP 未设置 MX_APIKEY（写在 .env）"
+                continue
+            try:
+                ser = fetch_mxapi(name, api_key)
+                raw[key] = ser
+                status[key] = f"ok {len(ser)} obs（{ser[0][0]}→{ser[-1][0]}）"
+            except Exception as e:  # noqa: BLE001
+                status[key] = f"FAIL {e}"
+                log(f"  !! {key}: {e}")
+            continue
+
+        if proto == "edb":
+            report, _, field = name.partition(".")
+            try:
+                ser = fetch_edb(report, field)
+                raw[key] = ser
+                status[key] = f"ok {len(ser)} obs（{ser[0][0]}→{ser[-1][0]}）"
+            except Exception as e:  # noqa: BLE001
+                status[key] = f"FAIL {e}"
+                log(f"  !! {key}: {e}")
             continue
 
         if proto == "mx":
