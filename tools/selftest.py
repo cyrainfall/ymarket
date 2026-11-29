@@ -129,6 +129,12 @@ def l3_break(d: Path) -> None:
     (d / "src" / "bad.py").write_text('open("out/x.md", "w")\n', encoding="utf-8")
 
 
+def l4_secret(d: Path) -> None:
+    """放了 .env 却没把 .env 写进 .gitignore。"""
+    (d / ".env").write_text("FRED_API_KEY=假的\n", encoding="utf-8")
+    (d / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
+
+
 def g2_weight(d: Path) -> None:
     p = d / "src" / "metrics.yaml"
     p.write_text(p.read_text(encoding="utf-8").replace("w: 1.0", "w: 0.9"), encoding="utf-8")
@@ -214,6 +220,9 @@ CASES: list[dict] = [
      "mutate": l2_break, "exit": 1, "text": "L2"},
     {"name": "G1 L3 路径字面量", "tool": ["tools/layout_check.py", "--strict"],
      "mutate": l3_break, "exit": 1, "text": "L3"},
+
+    {"name": "G1 L4 密钥没进 gitignore", "tool": ["tools/layout_check.py", "--strict"],
+     "mutate": l4_secret, "exit": 1, "text": "L4"},
 
     {"name": "G2 裸夹具绿", "tool": ["tools/config_check.py", "--strict"],
      "mutate": None, "exit": 0, "text": "✓"},

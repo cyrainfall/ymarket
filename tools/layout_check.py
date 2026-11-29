@@ -5,6 +5,7 @@
   L1  四个层目录各就各位（src / generated / deliver / state）
   L2  每层有一份 README.md 层契据（谁写、手改了会怎样、怎么重建）
   L3  src/ 里的代码不许写路径字面量（必须走 tools/paths.py）
+  L4  仓库根的 .env（密钥）不许被 git 跟踪，且必须在 .gitignore 里
 
 为什么 L3 重要：路径字面量是布局漂移的唯一入口。允许 `open("out/x.md")`
 就等于允许下一个人把交付物写到只有他记得的地方，闸门还在读旧位置。
@@ -25,6 +26,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
+
+# 密钥文件名。这个仓库是 public，误提交一次就等于永久泄露（历史里擦不掉）。
+SECRET_FILE = ".env"
 
 LAYERS = (
     ("源", paths.SRC),
@@ -76,7 +80,40 @@ def check() -> list[str]:
                             f"从 tools/paths.py 取路径（例如 paths.DELIVER / paths.DB）；"
                             f"布局只能有一个答案"
                         )
+    # L4 密钥不入库
+    errs.extend(_check_secret())
+
     return errs
+
+
+def _check_secret() -> list[str]:
+    env = paths.ROOT / SECRET_FILE
+    if not env.is_file():
+        return []          # 没这个文件就没有泄露面
+    ign = paths.ROOT / ".gitignore"
+    if not ign.is_file():
+        return [
+            f"✗ L4 密钥：{SECRET_FILE} 存在但仓库没有 .gitignore —— "
+            f"加一行 {SECRET_FILE}；这是 public 仓库，提交一次就擦不掉"
+        ]
+    lines = {ln.strip() for ln in ign.read_text(encoding="utf-8").splitlines()}
+    if SECRET_FILE not in lines:
+        return [
+            f"✗ L4 密钥：{SECRET_FILE} 里的 key 可能被提交 —— "
+            f"在 .gitignore 加一行 {SECRET_FILE}，跑 git status 确认它不再出现"
+        ]
+    # 已经是 git 仓库的话，再确认它真的没被跟踪
+    if (paths.ROOT / ".git").is_dir():
+        import subprocess  # noqa: PLC0415
+
+        r = subprocess.run(["git", "ls-files", "--error-unmatch", SECRET_FILE],
+                           cwd=paths.ROOT, capture_output=True, text=True)
+        if r.returncode == 0:
+            return [
+                f"✗ L4 密钥：{SECRET_FILE} 已被 git 跟踪 —— "
+                f"跑 git rm --cached {SECRET_FILE}，然后轮换这个 key（历史里已经泄露了）"
+            ]
+    return []
 
 
 def main() -> int:
@@ -87,7 +124,7 @@ def main() -> int:
     if errs:
         print("\n".join(errs))
         return 1 if args.strict else 0
-    print("✓ G1 三层边界成立（目录各就各位、契据齐全、src/ 里没有路径字面量）")
+    print("✓ G1 三层边界成立（目录各就各位、契据齐全、src/ 无路径字面量、密钥未入库）")
     return 0
 
 
