@@ -10,7 +10,7 @@
 
 SHELL := /bin/bash
 .PHONY: help readonly chain verify selftest check-ledger verify-all build rebuild \
-        caliber-approve caliber-diff
+        caliber-approve caliber-diff backup
 
 help:
 	@echo "make readonly        静态闸门：布局 / 口径配置 / 口径锁（秒级）"
@@ -24,6 +24,8 @@ help:
 	@echo "make rebuild         不联网重渲染交付物（改 CSS/文案后用，秒级）"
 	@echo "make caliber-diff    看这次口径改了什么"
 	@echo "make caliber-approve 人确认口径变更（agent 不许代跑）"
+	@echo ""
+	@echo "make backup          备份累积状态库到仓库外（默认 ~/Backups/ymarket）"
 
 ## ── 闸门（挂载点） ─────────────────────────────────────
 readonly:
@@ -66,3 +68,7 @@ caliber-diff:
 
 caliber-approve:
 	@python3 tools/caliber_lock.py --approve
+
+## ── 仓库备份不到的那部分（state/ymarket.db）─────────────────
+backup:
+	@python3 tools/backup_state.py
