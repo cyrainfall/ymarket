@@ -343,7 +343,14 @@ def _quadrant(cfg: dict, today: dict, series: dict, date: str, st: dict) -> str:
         p = pct_rank(hist, pe, st["pct_window"], st["min_obs"])
         if p is None:
             continue
-        pts.append((m["name"], float(score), float(p), pe, asof))
+        erp = None
+        ekey = m.get("erp")
+        s_e = series.get(ekey) if ekey else None
+        if s_e:
+            hit_e = latest_on(s_e, date)
+            if hit_e:
+                erp = hit_e[1]
+        pts.append((m["name"], float(score), float(p), pe, asof, erp))
 
     if not pts:
         return ('<div class="nodata">还没有可用的估值数据 —— '
@@ -409,22 +416,26 @@ def _quadrant(cfg: dict, today: dict, series: dict, date: str, st: dict) -> str:
                f'style="font:11px -apple-system,PingFang SC,sans-serif;fill:#9aa8bf">'
                f'估值分位 →（越上越贵）</text>')
 
-    for name, score, p, pe, _asof in pts:
+    for name, score, p, pe, _asof, erp in pts:
         cx, cy = X(score), Y(p)
         out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7.5" fill="#e6ecf7" '
                    f'stroke="#0b1020" stroke-width="1.5"/>')
         out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="3" fill="#0b1020"/>')
         # 横向：右边放不下就翻到左边；纵向：贴底就翻到点上方
         anchor, dx = ("end", -16) if cx > x1 - 110 else ("start", 16)
-        dy1, dy2 = (4.0, 17.0)
-        if cy > T + ph - 30:
-            dy1, dy2 = -16.0, -4.0
+        dy1, dy2, dy3 = (4.0, 16.0, 28.0)
+        if cy > T + ph - 44:
+            dy1, dy2, dy3 = (-26.0, -14.0, -2.0)
         out.append(f'<text x="{cx + dx:.1f}" y="{cy + dy1:.1f}" text-anchor="{anchor}" '
                    f'style="font:12px -apple-system,PingFang SC,sans-serif;'
                    f'fill:#e6ecf7;font-weight:600">{html.escape(name)}</text>')
         out.append(f'<text x="{cx + dx:.1f}" y="{cy + dy2:.1f}" text-anchor="{anchor}" '
                    f'style="font:10px ui-monospace,Menlo,monospace;fill:#8fa0bb">'
                    f'PE {pe:.1f} · 分位 {p:.0f}</text>')
+        if erp is not None:
+            out.append(f'<text x="{cx + dx:.1f}" y="{cy + dy3:.1f}" text-anchor="{anchor}" '
+                       f'style="font:9.5px ui-monospace,Menlo,monospace;fill:#7f8ea8">'
+                       f'ERP {erp:+.1f}%</text>')
 
     out.append("</svg>")
     return "\n".join(out)

@@ -152,20 +152,34 @@ def build_report(
         p = pct_rank(hist, pe, st["pct_window"], st["min_obs"])
         if p is None:
             continue
-        val_rows.append((mkey, m["name"], (today.get(mkey) or {}).get("score"), pe, p, asof))
+        erp_txt = "—"
+        ekey = m.get("erp")
+        s_e = series.get(ekey) if ekey else None
+        if s_e:
+            hit_e = latest_on(s_e, date)
+            if hit_e:
+                e_asof, e_val = hit_e
+                e_hist = [v for d, v in s_e if d <= e_asof]
+                ep = pct_rank(e_hist, e_val, st["pct_window"], st["min_obs"])
+                erp_txt = f"{e_val:+.2f}%"
+                if ep is not None:
+                    erp_txt += f"（{ep:.0f}）"
+        val_rows.append(
+            (mkey, m["name"], (today.get(mkey) or {}).get("score"), pe, p, asof, erp_txt)
+        )
 
     if val_rows:
         L.append("## 四、估值 × 恐慌")
         L.append("")
-        L.append("| 市场 | 恐慌分 | PE(TTM) | 估值分位 | 所在象限 |")
-        L.append("|---|---:|---:|---:|---|")
-        for _k, name, score, pe, p, _a in sorted(val_rows, key=lambda r: -r[4]):
+        L.append("| 市场 | 恐慌分 | PE(TTM) | 估值分位 | 风险溢价 | 所在象限 |")
+        L.append("|---|---:|---:|---:|---:|---|")
+        for _k, name, score, pe, p, _a, erp_txt in sorted(val_rows, key=lambda r: -r[4]):
             hot = score is not None and score >= 60
             zone = ("恐慌 · 偏贵（最差）" if hot and p >= 50 else
                     "恐慌 · 偏便宜（机会）" if hot else
                     "平静 · 偏贵" if p >= 50 else "平静 · 偏便宜")
             sc = "—" if score is None else f"{score:.0f}"
-            L.append(f"| {name} | {sc} | {pe:.2f} | **{p:.0f}** | {zone} |")
+            L.append(f"| {name} | {sc} | {pe:.2f} | **{p:.0f}** | {erp_txt} | {zone} |")
         lo = min(r[4] for r in val_rows)
         hi = max(r[4] for r in val_rows)
         L.append("")
@@ -180,6 +194,8 @@ def build_report(
         L.append(
             f"> 分位基于该市场自 2019 起的月度 PE 历史（约 95 个点）。"
             f"估值与恐慌正交，**不进恐慌分**；它回答「贵不贵」，不回答「会不会跌」。"
+            f"风险溢价 = 盈利收益率(100/PE) − 本币无风险利率（A股 用中债，港股/美股 用美债），"
+            f"括号内是它的历史分位——越高越便宜。"
         )
         L.append("")
 
@@ -323,7 +339,14 @@ def build_digest(
         hist = [v for d, v in s_v if d <= asof]
         p = pct_rank(hist, pe, st["pct_window"], st["min_obs"])
         if p is not None:
-            vals.append(f"{m['name']} PE {pe:.1f}（{p:.0f}）")
+            item = f"{m['name']} PE {pe:.1f}（{p:.0f}）"
+            ekey = m.get("erp")
+            s_e = series.get(ekey) if ekey else None
+            if s_e:
+                hit_e = latest_on(s_e, date)
+                if hit_e:
+                    item += f" ERP {hit_e[1]:+.1f}%"
+            vals.append(item)
     if vals:
         L.append("")
         L.append("估值：" + " · ".join(vals) + "  ← 越高越贵")

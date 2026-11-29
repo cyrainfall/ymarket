@@ -1,5 +1,5 @@
 {
-  "approved_at": "2026-11-29 21:54:11",
+  "approved_at": "2026-11-29 22:08:32",
   "approved_by": "cyx",
   "caliber": {
     "markets": {
@@ -256,9 +256,29 @@
         "key": "val_spx_pe",
         "label": "标普500 PE",
         "raw": "mx:val_spx_pe"
+      },
+      {
+        "key": "val_cn10y",
+        "label": "中国10Y国债",
+        "raw": "mx:val_cn10y"
+      },
+      {
+        "key": "val_erp_cn",
+        "label": "A股风险溢价",
+        "raw": null
+      },
+      {
+        "key": "val_erp_hk",
+        "label": "港股风险溢价",
+        "raw": null
+      },
+      {
+        "key": "val_erp_us",
+        "label": "美股风险溢价",
+        "raw": null
       }
     ]
   },
-  "hash": "36d5de7d14633171dffac8c19e4ebc5badccd1a90459d42c11b8c18c90be6692",
+  "hash": "42fc96e038213a707ca98b78dbf800f995f4b6dc81f365c768aeb1227cf1c71d",
   "note": "由 make caliber-approve 写入；改 metrics.yaml 后必须重新确认"
 }

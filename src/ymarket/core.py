@@ -96,27 +96,60 @@ def _as_dict(series: Series) -> Dict[str, float]:
     return {d: v for d, v in series}
 
 
+def _resolve(raw: Dict[str, Series], obs: Dict[str, Series], key: str) -> Series:
+    """拿一个 raw key 的序列：先看本次采集，再看库里。
+
+    `mx:` 的数据（估值、中债利率）不经过 sources.collect——它在 state 里，
+    ingest 用「去掉 mx: 前缀」的 metric 名写入。以前这里只查 raw，
+    结果 build 模式下 PE 凭空消失、而 --no-fetch 模式正常，两种模式结论不一致。
+    """
+    if not key:
+        return []
+    if raw.get(key):
+        return raw[key]
+    if key.startswith("mx:"):
+        return obs.get(key[3:], [])
+    return []
+
+
 def apply_transform(metric: dict, raw: Dict[str, Series], obs: Dict[str, Series]) -> Series:
     t = metric.get("transform") or {}
     op = t.get("op", "identity")
 
     if op == "identity":
-        return raw.get(metric.get("raw", ""), [])
+        return _resolve(raw, obs, metric.get("raw", ""))
 
     if op == "ratio":
-        a = _as_dict(raw.get(t["num"], []))
-        b = _as_dict(raw.get(t["den"], []))
+        a = _as_dict(_resolve(raw, obs, t["num"]))
+        b = _as_dict(_resolve(raw, obs, t["den"]))
         mult = float(t.get("mult", 1.0))
         return sorted((d, a[d] / b[d] * mult) for d in a if d in b and b[d])
 
     if op == "vol20":
-        return realized_vol(raw.get(metric.get("raw", ""), []))
+        return realized_vol(_resolve(raw, obs, metric.get("raw", "")))
 
     if op == "dd60":
-        return drawdown(raw.get(metric.get("raw", ""), []))
+        return drawdown(_resolve(raw, obs, metric.get("raw", "")))
+
+    if op == "erp":
+        # 股权风险溢价 = 盈利收益率(100/PE) − 无风险利率（百分点）。
+        # PE 是月度、利率是日频，按「利率取不晚于该日的最近值」前向对齐。
+        pe = sorted(_as_dict(_resolve(raw, obs, t["num"])).items())
+        rf = sorted(_as_dict(_resolve(raw, obs, t["den"])).items())
+        if not pe or not rf:
+            return []
+        out: Series = []
+        j = 0
+        for d, pv in pe:
+            while j + 1 < len(rf) and rf[j + 1][0] <= d:
+                j += 1
+            if rf[j][0] > d or not pv:
+                continue
+            out.append((d, 100.0 / pv - rf[j][1]))
+        return out
 
     if op == "inv100":
-        return [(d, 100.0 - v) for d, v in raw.get(metric.get("raw", ""), [])]
+        return [(d, 100.0 - v) for d, v in _resolve(raw, obs, metric.get("raw", ""))]
 
     if op == "breadth":
         return raw.get("em:breadth", [])

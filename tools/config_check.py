@@ -29,7 +29,7 @@ import paths  # noqa: E402
 
 import yaml  # noqa: E402
 
-OPS = {"identity", "ratio", "vol20", "dd60", "breadth", "amount_amp", "inv100"}
+OPS = {"identity", "ratio", "vol20", "dd60", "breadth", "amount_amp", "inv100", "erp"}
 RAW_PREFIXES = {"cboe", "em", "yahoo", "kraken", "crypto", "fred", "mx"}
 EPS = 1e-6
 
@@ -102,10 +102,10 @@ def check() -> list[str]:
             # G2-d 数据来源可解析
             if op in ("identity", "vol20", "dd60", "inv100") and not metric.get("raw"):
                 errs.append(f"✗ G2-d {where} 用 op={op} 但没有 raw —— 它从哪取数？")
-            if op == "ratio":
+            if op in ("ratio", "erp"):
                 for f in ("num", "den"):
                     if not t.get(f):
-                        errs.append(f"✗ G2-d {where} 用 op=ratio 但缺 {f} —— 分子分母都要给")
+                        errs.append(f"✗ G2-d {where} 用 op={op} 但缺 {f} —— 分子分母都要给")
             if op == "breadth" and not metric.get("raw"):
                 errs.append(f"✗ G2-d {where} 用 op=breadth 但没有 raw（应指向 em:breadth）")
 
@@ -129,10 +129,17 @@ def check() -> list[str]:
             errs.append(f"✗ G2-b metric key 重复：{key} 也出现在 watchlist")
         else:
             seen[key] = "_watchlist"
-        op = (metric.get("transform") or {}).get("op", "identity")
+        t = metric.get("transform") or {}
+        op = t.get("op", "identity")
         if op not in OPS:
             errs.append(f"✗ G2-c watchlist/{key} 的 transform.op = {op!r} 不存在")
-        if not metric.get("raw"):
+        if op in ("ratio", "erp"):
+            for f in ("num", "den"):
+                if not t.get(f):
+                    errs.append(
+                        f"✗ G2-d watchlist/{key} 用 op={op} 但缺 {f} —— 分子分母都要给"
+                    )
+        elif not metric.get("raw"):
             errs.append(f"✗ G2-d watchlist/{key} 没有 raw —— 观察项也要有数据来源")
 
     return errs
