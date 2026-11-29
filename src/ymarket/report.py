@@ -214,15 +214,45 @@ def build_report(
         p = pct_rank(hist, value, st["pct_window"], mo)
         prev = [v for d, v in s if d < asof]
         chg = (value - prev[-1]) if prev else None
-        watch.append(
-            (metric["label"], value, p, asof, chg, window_label(hist, st["pct_window"]))
+        watch.append((
+            metric["label"], value, p, asof, chg,
+            window_label(hist, st["pct_window"]),
+            metric.get("family", ""), bool(metric.get("invert")),
+        ))
+    liq = [w for w in watch if w[6] == "流动性"]
+    watch = [w for w in watch if w[6] != "流动性"]
+
+    if liq:
+        L.append("## 五、流动性")
+        L.append("")
+        L.append("看的是「恐慌能持续多久」，不是「有多怕」。方向已统一成**越宽松越靠右**。")
+        L.append("")
+        L.append("| 指标 | 最新 | 较上期 | 宽松分位 | 状态 | 窗口 | 数据日 |")
+        L.append("|---|---:|---:|---:|---|---|---|")
+        for label, value, p, asof, chg, wl, _fam, inv in liq:
+            shown = None if p is None else (100 - p if inv else p)
+            tone = "—" if shown is None else (
+                "宽松" if shown >= 70 else "偏紧" if shown <= 30 else "中性")
+            L.append(
+                f"| {label} | {_fmt(value)} | "
+                f"{'—' if chg is None else f'{chg:+.2f}'} | {_pct_str(shown)} | {tone} | {wl} | {asof} |"
+            )
+        L.append("")
+        L.append(
+            "> 这一节的分位都已统一成「**宽松分位**」：越高越有利于风险资产，"
+            "与上面几节的读法正好相反（那边是越高越危险）。"
+            "NFCI 低位=宽松、剪刀差收窄=钱在活化，这两项做了翻转；"
+            "RRP 见底与准备金下降本身就是收紧，按原值算。"
+            "「窗口」短于 1 年的项，分位只在很短的样本里比较，只能看方向不能看绝对高低。"
         )
+        L.append("")
+
     if watch:
-        L.append("## 五、跨资产观察（不并入恐慌分）")
+        L.append("## 六、跨资产观察（不并入恐慌分）")
         L.append("")
         L.append("| 指标 | 最新 | 较上期 | 分位 | 窗口 | 数据日 |")
         L.append("|---|---:|---:|---:|---|---|")
-        for label, value, p, asof, chg, wl in watch:
+        for label, value, p, asof, chg, wl, _f, _i in watch:
             L.append(
                 f"| {label} | {_fmt(value)} | "
                 f"{'—' if chg is None else f'{chg:+.2f}'} | {_pct_str(p)} | {wl} | {asof} |"
@@ -236,7 +266,7 @@ def build_report(
         L.append("")
 
     # ---------------------------------------------------------------- 五
-    L.append("## 六、指标明细")
+    L.append("## 七、指标明细")
     L.append("")
     for mkey in order:
         v = today.get(mkey) or {}
@@ -257,7 +287,7 @@ def build_report(
         L.append("")
 
     # ---------------------------------------------------------------- 六
-    L.append("## 七、数据源状态")
+    L.append("## 八、数据源状态")
     L.append("")
     L.append("| 源 | 状态 |")
     L.append("|---|---|")

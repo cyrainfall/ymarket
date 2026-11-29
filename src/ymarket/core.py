@@ -154,6 +154,13 @@ def apply_transform(metric: dict, raw: Dict[str, Series], obs: Dict[str, Series]
     if op == "dd60":
         return drawdown(_resolve(raw, obs, metric.get("raw", ""), metric.get("key", "")))
 
+    if op == "sub":
+        # 两个序列同一日期相减（M2 同比 − M1 同比 = 剪刀差）。
+        a = _as_dict(_resolve(raw, obs, t["num"], _stripped(t["num"])))
+        b = _as_dict(_resolve(raw, obs, t["den"], _stripped(t["den"])))
+        mult = float(t.get("mult", 1.0))
+        return sorted((d, (a[d] - b[d]) * mult) for d in a if d in b)
+
     if op == "erp":
         # 股权风险溢价 = 盈利收益率(100/PE) − 无风险利率（百分点）。
         # PE 是月度、利率是日频，按「利率取不晚于该日的最近值」前向对齐。

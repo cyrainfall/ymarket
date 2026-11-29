@@ -1,5 +1,5 @@
 {
-  "approved_at": "2026-11-29 23:17:02",
+  "approved_at": "2026-11-29 23:23:09",
   "approved_by": "cyx",
   "caliber": {
     "markets": {
@@ -281,9 +281,39 @@
         "key": "val_cn_eps_yoy",
         "label": "沪深300盈利同比",
         "raw": "mx:val_cn_eps"
+      },
+      {
+        "key": "liq_nfci",
+        "label": "芝加哥金融条件NFCI",
+        "raw": "fred:NFCI"
+      },
+      {
+        "key": "liq_rrp",
+        "label": "隔夜逆回购RRP",
+        "raw": "fred:RRPONTSYD"
+      },
+      {
+        "key": "liq_res",
+        "label": "美联储准备金",
+        "raw": "fred:WRESBAL"
+      },
+      {
+        "key": "liq_cn_m2",
+        "label": "中国M2同比",
+        "raw": "mx:liq_cn_m2"
+      },
+      {
+        "key": "liq_cn_m1",
+        "label": "中国M1同比",
+        "raw": "mx:liq_cn_m1"
+      },
+      {
+        "key": "liq_cn_gap",
+        "label": "中国M2-M1剪刀差",
+        "raw": null
       }
     ]
   },
-  "hash": "9237eb2d175ef70ad87a6746ee55ce9d52958048b7eada6813925f72a8a4f8d7",
+  "hash": "f9836e360f9f4745f34cecfdba6510b465eab4060d6d776a422853ad5312aca0",
   "note": "由 make caliber-approve 写入；改 metrics.yaml 后必须重新确认"
 }

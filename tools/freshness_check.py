@@ -30,6 +30,20 @@ import paths  # noqa: E402
 import yaml  # noqa: E402
 
 
+def as_date(text: str) -> dt.date:
+    """把库里的日期文本变成 date。
+
+    月度指标（M2 同比等）存的是 `YYYY-MM` 而不是完整 ISO——MCP 只给到月。
+    按「该月最后一天」理解：10 月的数据在 11 月底大约是 1 个月旧，
+    按月初算会虚增一个月，把一个正常的数据报成「该补了」。
+    """
+    if len(text) == 7:
+        y, m = int(text[:4]), int(text[5:7])
+        nxt = dt.date(y + (m == 12), m % 12 + 1, 1)
+        return nxt - dt.timedelta(days=1)
+    return dt.date.fromisoformat(text)
+
+
 def market_latest(conn: sqlite3.Connection, keys: list[str]) -> str | None:
     if not keys:
         return None
@@ -66,7 +80,7 @@ def check() -> list[str]:
                     f"里这个市场的源，或跑一次 make build 看采集日志"
                 )
                 continue
-            lag = (today - dt.date.fromisoformat(latest)).days
+            lag = (today - as_date(latest)).days
             if lag > fail_days:
                 errs.append(
                     f"✗ G3 {mkey}（{name}）最新数据停在 {latest}，已 {lag} 天 —— "
@@ -90,7 +104,7 @@ def check() -> list[str]:
                     f"跑 python3 tools/ingest_valuation.py 灌入初始快照"
                 )
                 continue
-            lag = (today - dt.date.fromisoformat(latest)).days
+            lag = (today - as_date(latest)).days
             if lag > 90:
                 errs.append(
                     f"✗ G3 {key}（{metric.get('label')}）最新 {latest}，已 {lag} 天 —— "

@@ -29,7 +29,7 @@ import paths  # noqa: E402
 
 import yaml  # noqa: E402
 
-OPS = {"identity", "ratio", "vol20", "dd60", "breadth", "amount_amp", "inv100", "erp", "yoy"}
+OPS = {"identity", "ratio", "vol20", "dd60", "breadth", "amount_amp", "inv100", "erp", "yoy", "sub"}
 RAW_PREFIXES = {"cboe", "em", "yahoo", "kraken", "crypto", "fred", "mx"}
 EPS = 1e-6
 
@@ -102,7 +102,7 @@ def check() -> list[str]:
             # G2-d 数据来源可解析
             if op in ("identity", "vol20", "dd60", "inv100") and not metric.get("raw"):
                 errs.append(f"✗ G2-d {where} 用 op={op} 但没有 raw —— 它从哪取数？")
-            if op in ("ratio", "erp"):
+            if op in ("ratio", "erp", "sub"):
                 for f in ("num", "den"):
                     if not t.get(f):
                         errs.append(f"✗ G2-d {where} 用 op={op} 但缺 {f} —— 分子分母都要给")
@@ -133,7 +133,7 @@ def check() -> list[str]:
         op = t.get("op", "identity")
         if op not in OPS:
             errs.append(f"✗ G2-c watchlist/{key} 的 transform.op = {op!r} 不存在")
-        if op in ("ratio", "erp"):
+        if op in ("ratio", "erp", "sub"):
             for f in ("num", "den"):
                 if not t.get(f):
                     errs.append(

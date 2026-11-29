@@ -539,9 +539,56 @@ def build_dashboard(
 <b>恐慌且偏便宜</b>（右下）才是机会；<b>恐慌但偏贵</b>（右上）是跌了还没跌到位。
 估值只对沪深300 / 恒生 / 标普500 有数据，其余市场不落点。</div></section>"""
 
+    # ---- 流动性（方向与恐慌相反，单独成节并统一成「宽松分位」）
+    lrow = []
+    for metric in cfg.get("watchlist", []):
+        if metric.get("family") != "流动性":
+            continue
+        s = series.get(metric["key"])
+        if not s:
+            continue
+        hit = latest_on(s, date)
+        if not hit:
+            continue
+        asof, value = hit
+        hist = [x for d, x in s if d <= asof]
+        mo = int(metric.get("min_obs") or st["min_obs"])
+        p = pct_rank(hist, value, st["pct_window"], mo)
+        shown = None if p is None else (100.0 - p if metric.get("invert") else p)
+        prev = [x for d, x in s if d < asof]
+        chg = (value - prev[-1]) if prev else None
+        bg, fg = _pcolor(shown)
+        pcell = '<span class="cell na">·</span>' if shown is None else (
+            f'<span class="tag" style="background:{bg};color:{fg};font-weight:600">'
+            f'{shown:.0f}</span>')
+        tone = "—" if shown is None else (
+            "宽松" if shown >= 70 else "偏紧" if shown <= 30 else "中性")
+        tcol = "var(--ok)" if tone == "宽松" else "var(--bad)" if tone == "偏紧" else "var(--tx3)"
+        lrow.append(
+            f'<tr><td>{html.escape(metric["label"])}</td>'
+            f'<td class="num">{value:,.2f}</td>'
+            f'<td class="num">{"—" if chg is None else f"{chg:+,.2f}"}</td>'
+            f'<td class="num">{pcell}</td>'
+            f'<td style="color:{tcol}">{tone}</td>'
+            f'<td class="num" style="color:var(--tx3)">{window_label(hist, st["pct_window"])}</td>'
+            f'<td class="num" style="color:var(--tx3)">{asof}</td></tr>'
+        )
+    liq_sec = ""
+    if lrow:
+        liq_sec = f"""<section><h2>流动性 <small>看「恐慌能持续多久」，不是「有多怕」</small></h2>
+<table><thead><tr><th>指标</th><th class="num">最新</th><th class="num">较上期</th>
+<th class="num">宽松分位</th><th>状态</th><th class="num">窗口</th>
+<th class="num">数据日</th></tr></thead>
+<tbody>{''.join(lrow)}</tbody></table>
+<div class="cap"><b>这一节的分位方向与上面几节相反</b>：越高越有利于风险资产。
+NFCI 低位=宽松、剪刀差收窄=钱在活化，这两项做了翻转；RRP 见底与准备金下降
+本身就是收紧，按原值算。窗口短于 1 年的项只能看方向，不能比绝对高低。</div></section>"""
+
     # ---- watchlist
     wrow = []
     for metric in cfg.get("watchlist", []):
+        if metric.get("family") == "流动性":
+            continue
         s = series.get(metric["key"])
         if not s:
             continue
@@ -627,6 +674,7 @@ def build_dashboard(
 {cards_html}
 {heat}
 {quad_sec}
+{liq_sec}
 {watch}
 {status_html}
 {foot}

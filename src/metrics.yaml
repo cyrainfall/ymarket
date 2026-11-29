@@ -127,3 +127,16 @@ watchlist:
 # 季度锚点只有 17 个，min_obs 必须单独放低，否则永远不出分位。
   - {key: val_cn_eps_yoy, label: 沪深300盈利同比, raw: "mx:val_cn_eps",
      transform: {op: yoy}, min_obs: 8}
+
+# ── 流动性 ────────────────────────────────────────────────
+# 恐慌本身不可持续，但「能持续多久」由流动性决定。这一组是判断机会何时兑现的钥匙。
+# 注意方向：NFCI 越低越宽松，不是越高越危险——它和恐慌分的读法相反，
+# 所以不进恐慌分，也单独成节，不混进「分位越高越危险」的语境。
+  - {key: liq_nfci,  label: 芝加哥金融条件NFCI, raw: "fred:NFCI",     family: 流动性, invert: true}
+  - {key: liq_rrp,   label: 隔夜逆回购RRP,      raw: "fred:RRPONTSYD", family: 流动性}
+  - {key: liq_res,   label: 美联储准备金,        raw: "fred:WRESBAL",   family: 流动性}
+  - {key: liq_cn_m2, label: 中国M2同比,          raw: "mx:liq_cn_m2",   family: 流动性, min_obs: 8}
+  - {key: liq_cn_m1, label: 中国M1同比,          raw: "mx:liq_cn_m1",   family: 流动性, min_obs: 8}
+  # 剪刀差收窄 = M1 追上 M2 = 钱在活化，是好事 → 要翻转
+  - {key: liq_cn_gap, label: 中国M2-M1剪刀差,    family: 流动性, min_obs: 8, invert: true,
+     transform: {op: sub, num: "mx:liq_cn_m2", den: "mx:liq_cn_m1"}}

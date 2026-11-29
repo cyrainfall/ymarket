@@ -13,6 +13,12 @@
     "hk_vol": 8997,
     "jp_dd": 9724,
     "jp_vol": 9704,
+    "liq_cn_gap": 10,
+    "liq_cn_m1": 22,
+    "liq_cn_m2": 10,
+    "liq_nfci": 312,
+    "liq_res": 313,
+    "liq_rrp": 1496,
     "us_dd": 10187,
     "us_move": 1478,
     "us_skew": 9279,
@@ -36,6 +42,6 @@
     "w_tnx": 1498,
     "w_vxeem": 3946
   },
-  "total": 144306,
-  "updated_at": "2026-11-29 23:18:39"
+  "total": 146469,
+  "updated_at": "2026-11-29 23:26:35"
 }
