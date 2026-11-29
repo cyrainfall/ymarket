@@ -96,20 +96,27 @@ def _as_dict(series: Series) -> Dict[str, float]:
     return {d: v for d, v in series}
 
 
-def _resolve(raw: Dict[str, Series], obs: Dict[str, Series], key: str) -> Series:
-    """拿一个 raw key 的序列：先看本次采集，再看库里。
+_PROTOCOLS = ("cboe:", "em:", "yahoo:", "kraken:", "crypto:", "fred:", "mx:")
 
-    `mx:` 的数据（估值、中债利率）不经过 sources.collect——它在 state 里，
-    ingest 用「去掉 mx: 前缀」的 metric 名写入。以前这里只查 raw，
-    结果 build 模式下 PE 凭空消失、而 --no-fetch 模式正常，两种模式结论不一致。
+
+def _resolve(raw: Dict[str, Series], obs: Dict[str, Series], key: str) -> Series:
+    """拿一个 raw key 的序列：先看本次采集，再回落到库里。
+
+    为什么要有回落：`--no-fetch` 重渲染时 raw 是空的，所有派生指标（ERP、VIX/VIX3M、
+    已实现波动率）都得从 state 重建，否则一改样式重渲染，分数就全变成 0。
+    以前只对 `mx:` 做了回落，`fred:` 这类同样会被拿去算 ERP 的源却漏了——
+    结果 --no-fetch 下美股/港股风险溢价直接消失。
+
+    库里的 metric 名是「去掉协议前缀」的形式（`fred:DGS10` → obs 里的 `DGS10`）。
     """
     if not key:
         return []
     if raw.get(key):
         return raw[key]
-    if key.startswith("mx:"):
-        return obs.get(key[3:], [])
-    return []
+    for proto in _PROTOCOLS:
+        if key.startswith(proto):
+            return obs.get(key[len(proto):], [])
+    return obs.get(key, [])
 
 
 def apply_transform(metric: dict, raw: Dict[str, Series], obs: Dict[str, Series]) -> Series:

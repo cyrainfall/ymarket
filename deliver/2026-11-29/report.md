@@ -110,33 +110,7 @@
 
 | 源 | 状态 |
 |---|---|
-| `cboe:SKEW` | ok 9279 obs |
-| `cboe:VIX` | ok 9326 obs |
-| `cboe:VIX3M` | ok 4325 obs |
-| `cboe:VVIX` | ok 5156 obs |
-| `cboe:VXEEM` | ok 3946 obs |
-| `crypto:fng` | ok 3220 obs |
-| `em:1.000001` | ok 8773 obs |
-| `em:100.HSI` | ok 9017 obs |
-| `em:100.N225` | ok 9724 obs |
-| `em:100.SPX` | ok 10187 obs |
-| `em:100.UDI` | ok 10482 obs |
-| `em:101.GC00Y` | ok 9326 obs |
-| `em:119.USDJPY` | ok 8992 obs |
-| `em:amount` | ok 19998 亿 @ 2026-11-27 |
-| `em:breadth` | ok 上涨 5099 / 下跌 182 |
-| `em:limitdown` | ok 6 跌停／扫描 17／全市场 5931 @ 2026-11-27 |
-| `fred:BAMLH0A0HYM2` | ok 786 obs |
-| `fred:DGS10` | ok 1498 obs |
-| `kraken:XBTUSD` | ok 721 obs |
-| `mx:val_cn10y` | ok 由 ingest 提供（MCP 取数，不联网抓取） |
-| `mx:val_hs300_pe` | ok 由 ingest 提供（MCP 取数，不联网抓取） |
-| `mx:val_hsi_pe` | ok 由 ingest 提供（MCP 取数，不联网抓取） |
-| `mx:val_spx_pe` | ok 由 ingest 提供（MCP 取数，不联网抓取） |
-
-**缺口与提示**
-
-- 成交额放大倍数（cn_amp）无数据
+| `cache` | ok 本地库 31 个序列（--no-fetch） |
 
 ---
 
@@ -144,4 +118,4 @@
 
 > 恐慌分高只说明市场悲观，**不等于见底**。本报告是风险状态仪表，不是买卖信号。
 
-_生成于 2026-11-29 22:59:26 · ymarket_
+_生成于 2026-11-29 23:08:20 · ymarket_
