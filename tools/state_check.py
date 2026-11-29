@@ -96,6 +96,18 @@ def update() -> int:
         print(f"✗ G6 无法写基线：{paths.DB} 不存在")
         return 1
     cur = snapshot()
+    # 状态没变就别重写：否则每次 verify-all 都会改时间戳，工作区天天变脏，
+    # 真正需要看的那次变化反而被淹没在噪音里。
+    if paths.BASELINE.is_file():
+        try:
+            prev = json.loads(paths.BASELINE.read_text(encoding="utf-8"))
+            if (prev.get("max_date"), prev.get("total"), prev.get("rows")) == \
+                    (cur["max_date"], cur["total"], cur["rows"]):
+                print(f"· G6 基线没变（{cur['max_date']}，{cur['total']} 行），跳过重写")
+                return 0
+        except json.JSONDecodeError:
+            pass
+
     payload = {
         "updated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "max_date": cur["max_date"],
