@@ -56,6 +56,9 @@ markets:
 # 让 G9 有「库里有数据 → 交付物必须落点」的前提。
 watchlist:
   - {key: fx_val, label: 夹具估值, raw: "cboe:FXVAL"}
+  # 带 group 的流动性项：G2-g 的判据要有东西可判
+  - {key: fx_nfci, label: 夹具金融条件, raw: "fred:NFCI", family: 流动性,
+     group: 美元, invert: true}
 """
 
 
@@ -174,6 +177,15 @@ def g2_expect(d: Path) -> None:
                  encoding="utf-8")
 
 
+def g2_group(d: Path) -> None:
+    """流动性项漏写 group：它会静默掉出一栏。"""
+    p = d / "src" / "metrics.yaml"
+    p.write_text(
+        p.read_text(encoding="utf-8").replace("family: 流动性,\n     group: 美元,",
+                                              "family: 流动性,"),
+        encoding="utf-8")
+
+
 def g3_stale(d: Path) -> None:
     # 只动「市场维度」那条：估值序列有多行，整体改日期会撞主键 (date, metric)，
     # 那测的就不是新鲜度判据了。
@@ -255,6 +267,35 @@ def g9_no_report(d: Path) -> None:
     p.write_text("# 夹具日报\n", encoding="utf-8")
 
 
+def _add_old_issue(d: Path) -> Path:
+    """造一个「前一天」的交付物，用一份只有它引用的上游盖章。"""
+    today = dt.date.fromisoformat(_today(d))
+    old = (today - dt.timedelta(days=1)).isoformat()
+    o = d / "deliver" / old
+    o.mkdir(parents=True, exist_ok=True)
+    (o / "report.md").write_text("# 前一期日报\n", encoding="utf-8")
+    (d / "src" / "legacy.yaml").write_text("v: 1\n", encoding="utf-8")
+    sys.path.insert(0, str(TOOLS))
+    import gen_manifest  # noqa: PLC0415
+
+    gen_manifest.stamp(f"deliver/{old}/report.md", by="夹具生成脚本",
+                       inputs=["src/legacy.yaml"], root=d)
+    return o
+
+
+def g7_old_upstream(d: Path) -> None:
+    """历史期的上游变了——不该判红，历史不是拿来重跑的。"""
+    _add_old_issue(d)
+    (d / "src" / "legacy.yaml").write_text("v: 2\n", encoding="utf-8")
+
+
+def g7_old_tamper(d: Path) -> None:
+    """但历史交付物被手改，照样要红。"""
+    o = _add_old_issue(d)
+    p = o / "report.md"
+    p.write_text(p.read_text(encoding="utf-8") + "手改历史\n", encoding="utf-8")
+
+
 def g8_todo(d: Path) -> None:
     p = d / "doc" / "corrections.md"
     p.write_text(p.read_text(encoding="utf-8").replace(
@@ -282,6 +323,9 @@ CASES: list[dict] = [
      "mutate": g2_op, "exit": 1, "text": "G2-c"},
     {"name": "G2 缺覆盖率基线", "tool": ["tools/config_check.py", "--strict"],
      "mutate": g2_expect, "exit": 1, "text": "G2-f"},
+
+    {"name": "G2 流动性漏写分组", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": g2_group, "exit": 1, "text": "G2-g"},
 
     {"name": "G3 裸夹具绿", "tool": ["tools/freshness_check.py", "--strict"],
      "mutate": None, "exit": 0, "text": "✓"},
@@ -311,6 +355,10 @@ CASES: list[dict] = [
      "mutate": g7_tamper, "exit": 1, "text": "G7-b"},
     {"name": "G7 上游变了没重跑", "tool": ["tools/gen_manifest.py", "--verify", "--strict"],
      "mutate": g7_upstream, "exit": 1, "text": "G7-c"},
+    {"name": "G7 历史期上游变了不算错", "tool": ["tools/gen_manifest.py", "--verify", "--strict"],
+     "mutate": g7_old_upstream, "exit": 0, "text": "✓"},
+    {"name": "G7 历史期被手改仍要红", "tool": ["tools/gen_manifest.py", "--verify", "--strict"],
+     "mutate": g7_old_tamper, "exit": 1, "text": "G7-b"},
 
     {"name": "G9 裸夹具绿", "tool": ["tools/opportunity_check.py", "--strict"],
      "mutate": None, "exit": 0, "text": "✓"},

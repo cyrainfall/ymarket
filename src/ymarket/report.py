@@ -4,8 +4,8 @@ from __future__ import annotations
 import datetime as dt
 from typing import Dict, List, Optional
 
-from .core import (BANDS, asof_by_market, band_of, contagion, latest_on, opportunity,
-                   pct_rank, sync_ratio, valuation_keys, window_label)
+from .core import (BANDS, asof_by_market, band_of, contagion, latest_on, liquidity_light,
+                   opportunity, pct_rank, sync_ratio, valuation_keys, window_label)
 
 BAND_ICON = {
     "平静": "🟢",
@@ -269,29 +269,50 @@ def build_report(
         ))
     liq = [w for w in watch if w[6] == "流动性"]
     watch = [w for w in watch if w[6] != "流动性"]
+    liq_light = liquidity_light(cfg, series, date)
 
+    liq_rows = {x[0]: x for x in liq}
+    units = {m["key"]: m.get("unit") for m in (cfg.get("watchlist") or [])}
     if liq:
         L.append("## 五、流动性")
         L.append("")
         L.append("看的是「恐慌能持续多久」，不是「有多怕」。方向已统一成**越宽松越靠右**。")
         L.append("")
-        L.append("| 指标 | 最新 | 较上期 | 宽松分位 | 状态 | 窗口 | 数据日 |")
-        L.append("|---|---:|---:|---:|---|---|---|")
-        for label, value, p, asof, chg, wl, _fam, inv in liq:
-            shown = None if p is None else (100 - p if inv else p)
-            tone = "—" if shown is None else (
-                "宽松" if shown >= 70 else "偏紧" if shown <= 30 else "中性")
-            L.append(
-                f"| {label} | {_fmt(value)} | "
-                f"{'—' if chg is None else f'{chg:+.2f}'} | {_pct_str(shown)} | {tone} | {wl} | {asof} |"
-            )
-        L.append("")
+        # 美元 / 中国 分开成小表：两组量纲、频率、传导链条都不同，
+        # 并列进一张表会被读成「同一个流动性」的两个侧面。
+        for g in liq_light["groups"]:
+            gtone = g["tone"] or "数据不足"
+            L.append(f"### {g['key']} — {gtone}"
+                     f"（{g['loose']} 宽松 / {g['tight']} 偏紧 / 共 {g['n']} 项）")
+            L.append("")
+            L.append("| 指标 | 最新 | 较上期 | 宽松分位 | 状态 | 窗口 | 数据日 |")
+            L.append("|---|---:|---:|---:|---|---|---|")
+            for row in g["rows"]:
+                meta = liq_rows.get(row["label"])
+                shown = row["loose"]
+                tone = ("宽松" if shown >= 70 else "偏紧" if shown <= 30 else "中性")
+                chg = meta[4] if meta else None
+                unit = units.get(row["key"]) or ""
+                name = f"{row['label']}（{unit}）" if unit else row["label"]
+                L.append(
+                    f"| {name} | {_fmt(row['value'])} | "
+                    f"{'—' if chg is None else f'{chg:+,.2f}'} | {_pct_str(shown)} | "
+                    f"{tone} | {row['window']} | {row['asof']} |"
+                )
+            L.append("")
         L.append(
             "> 这一节的分位都已统一成「**宽松分位**」：越高越有利于风险资产，"
             "与上面几节的读法正好相反（那边是越高越危险）。"
             "NFCI 低位=宽松、剪刀差收窄=钱在活化，这两项做了翻转；"
             "RRP 见底与准备金下降本身就是收紧，按原值算。"
             "「窗口」短于 1 年的项，分位只在很短的样本里比较，只能看方向不能看绝对高低。"
+        )
+        L.append("")
+        L.append(
+            "> **两组不能加总。** 美元侧是融资条件与美联储资产负债表（周度、"
+            "全球风险资产的分母），中国侧是货币信用与景气（月度、约滞后一个月）。"
+            "两边的「偏紧」不是同一件事：一个说全球美元融资的边际，"
+            "一个说人民币信用能不能变成盈利。「共 N 项」只是计数，不是打分。"
         )
         L.append("")
 
@@ -413,7 +434,8 @@ def build_digest(
         hist = [v for d, v in s if d <= asof]
         p = pct_rank(hist, value, st["pct_window"], st["min_obs"])
         shown = None if p is None else (100 - p if metric.get("invert") else p)
-        wl.append((metric["label"], value, p, metric.get("family", ""), shown))
+        wl.append((metric["label"], value, p, metric.get("family", ""), shown,
+                   metric.get("group") or "", metric.get("short") or metric["label"]))
     vals = []
     for mkey in cfg["markets"]:
         m = cfg["markets"][mkey]
@@ -454,17 +476,28 @@ def build_digest(
     liq = [x for x in wl if x[3] == "流动性"]
     wl = [x for x in wl if x[3] != "流动性"]
     if liq:
+        # 按配置里的 group 归并：美元 / 中国 的两组量纲不可加总，
+        # 混在一条串里，读者会把「M2 的 4 分位」和「RRP 的 7 分位」当成同一把尺子。
+        by_group: Dict[str, list] = {}
+        for lbl, _v, _p, _f, shown, grp, short in liq:
+            by_group.setdefault(grp or "未分组", []).append((short, shown))
+        bits = []
+        for grp, items in by_group.items():
+            tight = sum(1 for _s, v in items if v is not None and v <= 30)
+            loose = sum(1 for _s, v in items if v is not None and v >= 70)
+            tone = ("宽松" if loose > tight and loose * 2 >= len(items) else
+                    "偏紧" if tight > loose and tight * 2 >= len(items) else "中性")
+            body = " · ".join(f"{s} {_pct_str(v)}" for s, v in items)
+            bits.append(f"{grp}{tone}（{body}）")
         L.append("")
-        L.append("流动性：" + " · ".join(
-            f"{lbl} {_pct_str(shown)}" for lbl, _v, _p, _f, shown in liq)
-            + "  ← 越高越宽松")
+        L.append("流动性：" + " · ".join(bits) + "  ← 越高越宽松")
     if wl:
         # 按「离中位多远」排序：摘要的价值在最极端的那几个，而不是配置里的前几个。
         # 按顺序截断会把刚补上的信用利差（常年排在列表末尾）永远挡在外面。
         wl.sort(key=lambda x: (x[2] is None, -abs((x[2] if x[2] is not None else 50.0) - 50.0)))
         L.append("")
         L.append("跨资产：" + " · ".join(
-            f"{lbl} {_fmt(v)}（{_pct_str(p)}）" for lbl, v, p, _f, _s in wl[:5]))
+            f"{lbl} {_fmt(v)}（{_pct_str(p)}）" for lbl, v, p, _f, _s, _g, _sh in wl[:5]))
 
     fails = [k for k, v in status.items() if v.startswith("FAIL") or v.startswith("SKIP")]
     if fails:

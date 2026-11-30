@@ -9,6 +9,7 @@
   G2-d 每个 metric 必须能解析到数据：identity 要有 raw，ratio 要有 num/den
   G2-e raw 前缀必须是已接的源（拼错前缀 → 永远 FAIL，却没人看采集日志）
   G2-f 每个市场必须声明 expect_coverage（G4 的判据依赖它）
+  G2-g 流动性项必须声明 group（漏了就静默掉出一栏，页面上看不出来）
 
 为什么这些必须机械判：权重和是 0.95 时程序不会报错，分数只是"看起来还行"。
 
@@ -141,6 +142,21 @@ def check() -> list[str]:
                     )
         elif not metric.get("raw"):
             errs.append(f"✗ G2-d watchlist/{key} 没有 raw —— 观察项也要有数据来源")
+
+        # G2-g 分组：流动性一节按 group 分栏渲染，没写 group 的项会掉进「未分组」，
+        # 页面上只是少一行，没有任何东西会报错——所以在这一层就拦住。
+        if metric.get("family") == "流动性":
+            g = metric.get("group")
+            if not g or not str(g).strip():
+                errs.append(
+                    f"✗ G2-g watchlist/{key} 属于流动性但没写 group（美元 / 中国）—— "
+                    f"漏了它会静默掉出一栏"
+                )
+            elif str(g) != str(g).strip():
+                errs.append(
+                    f"✗ G2-g watchlist/{key} 的 group = {g!r} 首尾有空白 —— "
+                    f"会生成一个看着一样、其实是新的分组"
+                )
 
     return errs
 

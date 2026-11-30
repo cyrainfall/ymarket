@@ -500,11 +500,25 @@ def valuation_keys(cfg: dict) -> set:
     return keys
 
 
-def liquidity_light(cfg: dict, series: Dict[str, Series], date: str) -> dict:
-    """把流动性族压成一盏灯：宽松 / 中性 / 偏紧。
+def _tone(loose: int, tight: int, n: int) -> Optional[str]:
+    """多数派定调。不用加权平均：这些指标量纲不同，平均出来的数字没有含义，
+    但「3 项里有 2 项在紧侧」是一句站得住的话。"""
+    if not n:
+        return None
+    if loose > tight and loose * 2 >= n:
+        return "宽松"
+    if tight > loose and tight * 2 >= n:
+        return "偏紧"
+    return "中性"
 
-    判据是「多数派」而不是加权平均：这些指标量纲不同，求平均没有意义，
-    但「7 项里有 5 项在偏紧侧」是一句站得住的话。
+
+def liquidity_light(cfg: dict, series: Dict[str, Series], date: str) -> dict:
+    """把流动性族压成两盏灯（美元 / 中国）+ 一盏总灯：宽松 / 中性 / 偏紧。
+
+    为什么要分组而不是一张表：美元侧是融资条件与美联储资产负债表（周度、
+    全球风险资产的分母），中国侧是货币信用与景气（月度、约滞后一个月）。
+    量纲、频率、传导链条都不同，并排放会被读成「同一个流动性」。
+    分组由配置里的 `group` 驱动，不写死列表——加一组不用改渲染。
     """
     st = cfg["settings"]
     window, base = int(st["pct_window"]), int(st["min_obs"])
@@ -523,19 +537,28 @@ def liquidity_light(cfg: dict, series: Dict[str, Series], date: str) -> dict:
             "loose": shown,
             "asof": asof,
             "window": window_label([0] * n, window),
+            # 没写 group 的项不丢：归到「未分组」显式露出，别让它静默消失
+            "group": metric.get("group") or "未分组",
         })
+
+    groups: List[dict] = []
+    for row in rows:
+        g = next((x for x in groups if x["key"] == row["group"]), None)
+        if g is None:
+            g = {"key": row["group"], "rows": [], "loose": 0, "tight": 0,
+                 "n": 0, "tone": None}
+            groups.append(g)
+        g["rows"].append(row)
+    for g in groups:
+        g["n"] = len(g["rows"])
+        g["loose"] = sum(1 for r in g["rows"] if r["loose"] >= OPP_LOOSE)
+        g["tight"] = sum(1 for r in g["rows"] if r["loose"] <= OPP_TIGHT)
+        g["tone"] = _tone(g["loose"], g["tight"], g["n"])
+
     loose = sum(1 for r in rows if r["loose"] >= OPP_LOOSE)
     tight = sum(1 for r in rows if r["loose"] <= OPP_TIGHT)
-    n = len(rows)
-    if not n:
-        tone = None
-    elif loose > tight and loose * 2 >= n:
-        tone = "宽松"
-    elif tight > loose and tight * 2 >= n:
-        tone = "偏紧"
-    else:
-        tone = "中性"
-    return {"tone": tone, "loose": loose, "tight": tight, "n": n, "rows": rows}
+    return {"tone": _tone(loose, tight, len(rows)), "loose": loose,
+            "tight": tight, "n": len(rows), "rows": rows, "groups": groups}
 
 
 def opportunity(cfg: dict, series: Dict[str, Series], today: dict, date: str) -> dict:
@@ -590,12 +613,16 @@ def opportunity(cfg: dict, series: Dict[str, Series], today: dict, date: str) ->
 
         # 兑现条件：只写可以从数据里判出来的事实，不写「建议关注」这类话。
         conds: List[str] = []
+        # 分组之后只说「偏紧」是含糊的：美元紧和中国紧对折价的含义不同，
+        # 所以把每一侧的计数写出来，读者自己判断是哪一侧在卡。
+        parts = "、".join(f"{g['key']} {g['tight']}/{g['n']}"
+                         for g in liq["groups"] if g["tone"] == "偏紧")
+        loose_parts = "、".join(f"{g['key']} {g['loose']}/{g['n']}"
+                               for g in liq["groups"] if g["tone"] == "宽松")
         if liq["tone"] == "偏紧":
-            conds.append("流动性偏紧（{}/{} 项在紧侧）：折价可能继续扩大，兑现要等"
-                         .format(liq["tight"], liq["n"]))
+            conds.append(f"流动性偏紧（{parts or '多数项'}）：折价可能继续扩大，兑现要等")
         elif liq["tone"] == "宽松":
-            conds.append("流动性宽松（{}/{} 项在松侧）：折价有修复的钱".format(
-                liq["loose"], liq["n"]))
+            conds.append(f"流动性宽松（{loose_parts or '多数项'}）：折价有修复的钱")
         if earn_p is not None:
             if earn_p <= 40:
                 conds.append("盈利同比 {:.1f}%（{:.0f} 分位，仍在下台阶）：便宜可能有基本面原因"

@@ -40,12 +40,12 @@ make verify-all    # 全绿 + 刷新状态基线
 | # | 规则 | 闸门 | 挂在 |
 |---|---|---|---|
 | G1 | 四层各就各位、层契据齐全、`src/` 无路径字面量 | `tools/layout_check.py` | `make readonly` |
-| G2 | 权重和=1、key 唯一、算子与数据源可解析、覆盖率基线齐全 | `tools/config_check.py` | `make readonly` |
+| G2 | 权重和=1、key 唯一、算子与数据源可解析、覆盖率基线齐全、流动性项必须有分组 | `tools/config_check.py` | `make readonly` |
 | G3 | 每个市场都有近期观测（源没死成缓存） | `tools/freshness_check.py` | `make chain` |
 | G4 | 分数覆盖率不低于该市场声明的基线 | `tools/coverage_check.py` | `make chain` |
 | G5 | 口径变更必须由人认下（lock 入 git） | `tools/caliber_lock.py` | `make readonly` |
 | G6 | 累积状态不许回退、不许掉行 | `tools/state_check.py` | `make chain` |
-| G7 | 交付物没被手改、上游变了必重跑 | `tools/gen_manifest.py` | `make chain` |
+| G7 | 交付物没被手改（全期）、上游变了必重跑（只判最新一期） | `tools/gen_manifest.py` | `make chain` |
 | G8 | 纠正必须交代固化形态 | `tools/corrections_ledger.py` | `make check-ledger` |
 | G9 | 库里有估值点，交付物就必须有机会窗落点 | `tools/opportunity_check.py` | `make chain` |
 

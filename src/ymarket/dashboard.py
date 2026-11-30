@@ -6,8 +6,8 @@ import html
 import math
 from typing import Dict, List, Optional
 
-from .core import (asof_by_market, band_of, contagion, latest_on, opportunity,
-                   pct_rank, sync_ratio, valuation_keys, window_label)
+from .core import (asof_by_market, band_of, contagion, latest_on, liquidity_light,
+                   opportunity, pct_rank, sync_ratio, valuation_keys, window_label)
 
 CSS = """
 :root{
@@ -112,6 +112,10 @@ tr.r-trap td:first-child{border-left:3px solid var(--bad)}
 tr.r-wait td:first-child{border-left:3px solid #3fbf8f}
 tr.r-avoid td:first-child{border-left:3px solid #c9a227}
 .zone{font-weight:600;white-space:nowrap}
+tr.lgrp td{background:#141d33;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  padding:9px 10px;font-size:12.5px;color:var(--tx2)}
+tr.lgrp b{color:var(--tx);font-size:13px;margin-right:8px}
+tr.lgrp:first-child td{border-top:none}
 """
 
 
@@ -482,6 +486,8 @@ def _opp_section(cfg: dict, opp: dict) -> str:
     top = opp["top"]
     liq = opp["liq"]
     top_name = html.escape(top["name"]) if top else ""
+    liq_brief = " · ".join(
+        f'{g["key"]}{g["tone"] or "数据不足"}' for g in liq["groups"]) or "数据不足"
     head = ""
     if top:
         head = (
@@ -490,8 +496,7 @@ def _opp_section(cfg: dict, opp: dict) -> str:
             f'排第一的是 <b>{top_name}</b>：{html.escape(top["verdict"])}'
             f'（恐慌 {_n(top["score"])} · 估值 {top["val_pct"]:.0f} 分位 · '
             f'机会窗 {_n(top["opp"])}）。'
-            f'流动性整体 <b>{html.escape(liq["tone"] or "数据不足")}</b>'
-            f'（{liq["loose"]} 宽松 / {liq["tight"]} 偏紧 / 共 {liq["n"]} 项）。</div>'
+            f'流动性 <b>{html.escape(liq_brief)}</b>。</div>'
         )
 
     body = []
@@ -667,49 +672,56 @@ def build_dashboard(
     opp_sec = _opp_section(cfg, opp)
 
     # ---- 流动性（方向与恐慌相反，单独成节并统一成「宽松分位」）
-    lrow = []
-    for metric in cfg.get("watchlist", []):
-        if metric.get("family") != "流动性":
-            continue
-        s = series.get(metric["key"])
-        if not s:
-            continue
-        hit = latest_on(s, date)
-        if not hit:
-            continue
-        asof, value = hit
-        hist = [x for d, x in s if d <= asof]
-        mo = int(metric.get("min_obs") or st["min_obs"])
-        p = pct_rank(hist, value, st["pct_window"], mo)
-        shown = None if p is None else (100.0 - p if metric.get("invert") else p)
-        prev = [x for d, x in s if d < asof]
-        chg = (value - prev[-1]) if prev else None
-        bg, fg = _pcolor(shown)
-        pcell = '<span class="cell na">·</span>' if shown is None else (
-            f'<span class="tag" style="background:{bg};color:{fg};font-weight:600">'
-            f'{shown:.0f}</span>')
-        tone = "—" if shown is None else (
-            "宽松" if shown >= 70 else "偏紧" if shown <= 30 else "中性")
-        tcol = "var(--ok)" if tone == "宽松" else "var(--bad)" if tone == "偏紧" else "var(--tx3)"
-        lrow.append(
-            f'<tr><td>{html.escape(metric["label"])}</td>'
-            f'<td class="num">{value:,.2f}</td>'
-            f'<td class="num">{"—" if chg is None else f"{chg:+,.2f}"}</td>'
-            f'<td class="num">{pcell}</td>'
-            f'<td style="color:{tcol}">{tone}</td>'
-            f'<td class="num" style="color:var(--tx3)">{window_label(hist, st["pct_window"])}</td>'
-            f'<td class="num" style="color:var(--tx3)">{asof}</td></tr>'
+    # 美元 / 中国 两组分开列：量纲、频率、传导链条都不同，并排放会被读成
+    # 「同一个流动性」。分组由配置里的 group 驱动，渲染不写死组名。
+    liq = liquidity_light(cfg, series, date)
+    series_units = {m["key"]: m.get("unit") for m in (cfg.get("watchlist") or [])}
+    lbody = []
+    for g in liq["groups"]:
+        gtone = g["tone"] or "数据不足"
+        gcol = ("var(--ok)" if gtone == "宽松" else
+                "var(--bad)" if gtone == "偏紧" else "var(--tx3)")
+        lbody.append(
+            f'<tr class="lgrp"><td colspan="7"><b>{html.escape(g["key"])}</b>'
+            f'<span style="color:{gcol}">{html.escape(gtone)}</span>'
+            f'<span class="mini">{g["loose"]} 宽松 / {g["tight"]} 偏紧 / 共 {g["n"]} 项</span>'
+            f'</td></tr>'
         )
+        for row in g["rows"]:
+            shown = row["loose"]
+            bg, fg = _pcolor(shown)
+            prev = [v for d, v in (series.get(row["key"]) or []) if d < row["asof"]]
+            chg = (row["value"] - prev[-1]) if prev else None
+            tone = ("宽松" if shown >= 70 else "偏紧" if shown <= 30 else "中性")
+            tcol = ("var(--ok)" if tone == "宽松" else
+                    "var(--bad)" if tone == "偏紧" else "var(--tx3)")
+            unit = (series_units.get(row["key"]) or "")
+            unit_html = (f'<span class="mini">{html.escape(unit)}</span>'
+                         if unit else "")
+            lbody.append(
+                f'<tr><td>{html.escape(row["label"])}{unit_html}</td>'
+                f'<td class="num">{row["value"]:,.2f}</td>'
+                f'<td class="num">{"—" if chg is None else f"{chg:+,.2f}"}</td>'
+                f'<td class="num"><span class="tag" style="background:{bg};color:{fg};'
+                f'font-weight:600">{shown:.0f}</span></td>'
+                f'<td style="color:{tcol}">{tone}</td>'
+                f'<td class="num" style="color:var(--tx3)">{row["window"]}</td>'
+                f'<td class="num" style="color:var(--tx3)">{row["asof"]}</td></tr>'
+            )
     liq_sec = ""
-    if lrow:
+    if lbody:
         liq_sec = f"""<section><h2>流动性 <small>看「恐慌能持续多久」，不是「有多怕」</small></h2>
 <table><thead><tr><th>指标</th><th class="num">最新</th><th class="num">较上期</th>
 <th class="num">宽松分位</th><th>状态</th><th class="num">窗口</th>
 <th class="num">数据日</th></tr></thead>
-<tbody>{''.join(lrow)}</tbody></table>
+<tbody>{''.join(lbody)}</tbody></table>
 <div class="cap"><b>这一节的分位方向与上面几节相反</b>：越高越有利于风险资产。
 NFCI 低位=宽松、剪刀差收窄=钱在活化，这两项做了翻转；RRP 见底与准备金下降
-本身就是收紧，按原值算。窗口短于 1 年的项只能看方向，不能比绝对高低。</div></section>"""
+本身就是收紧，按原值算。窗口短于 1 年的项只能看方向，不能比绝对高低。<br>
+<b>为什么分成美元 / 中国两栏：</b>美元侧是融资条件与美联储资产负债表（周度、
+全球风险资产的分母），中国侧是货币信用与景气（月度、约滞后一个月）。
+两边的量纲和传导链条都不同，<b>不能加总</b>——「共 N 项」只是计数，
+两栏的「偏紧」也不是同一件事。</div></section>"""
 
     # ---- watchlist
     wrow = []

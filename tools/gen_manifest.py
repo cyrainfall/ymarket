@@ -11,6 +11,10 @@
   G7-b 内容指纹与盖章时一致（被手改 → 红）
   G7-c 盖章时记下的上游（src/ 下的代码与口径）没变（变了 → 必须重跑）
 
+G7-c 只对**最新一期**判。历史那一期是「那天用那天的代码算出来的记录」，
+今天的 src 变了也不该去重跑它——重跑会用今天的逻辑重写历史，那不是修复是伪造。
+但 G7-a/G7-b 对所有期都判：历史交付物不许消失、不许被手改。
+
 刻意不把 state/ymarket.db 算进上游：它每次运行都会变，纳进来只会天天误报。
 数据库的完整性由 G3（新鲜度）和 G6（单调性）负责。
 
@@ -84,8 +88,17 @@ def verify(root: Path | None = None) -> list[str]:
     except json.JSONDecodeError:
         return ["✗ G7 指纹文件损坏：deliver/.manifest.json —— 删掉它跑 make build 重建"]
 
+    # 最新一期 = deliver/<date>/... 里最大的那个 date
+    latest = ""
+    for rel in data:
+        parts = rel.split("/")
+        if len(parts) >= 3 and parts[0] == "deliver":
+            latest = max(latest, parts[1])
+
     errs: list[str] = []
     for rel, e in sorted(data.items()):
+        parts = rel.split("/")
+        is_latest = len(parts) >= 3 and parts[0] == "deliver" and parts[1] == latest
         f = root / rel
         if not f.is_file():
             errs.append(f"✗ G7-a {rel} 不见了 —— 跑 {e['by']} 重新生成，别手动补文件")
@@ -95,6 +108,8 @@ def verify(root: Path | None = None) -> list[str]:
                 f"✗ G7-b {rel} 被手改过 —— 交付物是生成物，别改它；"
                 f"要改内容就改 src/ 里的模板或 {e['by']}，然后跑 make rebuild"
             )
+        if not is_latest:
+            continue          # 历史期只查在不在、有没有被手改；上游变了不算错
         for src, want in e["input_shas"].items():
             s = root / src
             if not s.is_file():
