@@ -20,13 +20,18 @@ Markdown 日报 + 自包含 HTML 仪表盘 + 一段推到聊天的摘要。
 下跌家数占比、成交额放大只能一天一天往前攒，CBOE 的历史随时能重下，这些补不回来。
 例外被 `G6 状态单调性` 明确看守，不是默认放行。
 
+`doc/archive/` 是**非层**：四层之外唯一被允许的常驻目录，放已经退场、
+但删掉就说不清某个数字来历的东西（旧源快照、退场的灌库脚本）。
+它不被任何代码调用，判据只有一条：**每个条目必须在 `doc/archive/README.md` 里
+说明「谁、哪次、为什么留着」**（`G1-L5`）；说不清的就删，别留着等下一个人猜。
+
 布局的唯一答案在 `tools/paths.py`；`src/` 里禁止路径字面量（`G1-L3` 会红）。
 
 ## 命令
 
 ```bash
 make help          # 全部命令
-make build         # 重新采集 + 生成交付物（联网，1-2 分钟）
+make build         # 重新采集 + 生成交付物（联网，3-5 分钟）
 make rebuild       # 不联网重渲染（改样式/文案后用，秒级）
 make verify        # 推送前必须过
 make verify-all    # 全绿 + 刷新状态基线
@@ -39,7 +44,7 @@ make verify-all    # 全绿 + 刷新状态基线
 
 | # | 规则 | 闸门 | 挂在 |
 |---|---|---|---|
-| G1 | 四层各就各位、层契据齐全、`src/` 无路径字面量 | `tools/layout_check.py` | `make readonly` |
+| G1 | 四层各就各位、层契据齐全、`src/` 无路径字面量、归档条目必须有交代 | `tools/layout_check.py` | `make readonly` |
 | G2 | 权重和=1、key 唯一、算子与数据源可解析、覆盖率基线齐全、流动性项必须有分组、板块项必须声明 type/by/market | `tools/config_check.py` | `make readonly` |
 | G3 | 每个市场都有近期观测（源没死成缓存） | `tools/freshness_check.py` | `make chain` |
 | G4 | 分数覆盖率不低于该市场声明的基线 | `tools/coverage_check.py` | `make chain` |

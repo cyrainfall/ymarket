@@ -6,6 +6,7 @@
   L2  每层有一份 README.md 层契据（谁写、手改了会怎样、怎么重建）
   L3  src/ 里的代码不许写路径字面量（必须走 tools/paths.py）
   L4  仓库根的 .env（密钥）不许被 git 跟踪，且必须在 .gitignore 里
+  L5  doc/archive/ 的每个条目必须在同目录 README.md 里说明来历
 
 为什么 L3 重要：路径字面量是布局漂移的唯一入口。允许 `open("out/x.md")`
 就等于允许下一个人把交付物写到只有他记得的地方，闸门还在读旧位置。
@@ -82,8 +83,42 @@ def check() -> list[str]:
                         )
     # L4 密钥不入库
     errs.extend(_check_secret())
+    # L5 归档目录不是垃圾抽屉
+    errs.extend(_check_archive())
 
     return errs
+
+
+ARCHIVE = paths.DOC / "archive"
+
+
+def _check_archive() -> list[str]:
+    """归档目录的每个条目都必须在同目录 README 里被点名。
+
+    为什么这条要机械判：`doc/archive/` 没有闸门守着（它不在四层里），
+    于是它会自然长成垃圾抽屉——「先扔这儿，以后再说」。三个月后没人知道
+    某个 JSON 是谁、哪次、为什么留的，而它又不会被删（因为「说不定有用」）。
+    规则只有一条：**留着就得说清为什么留着**。说不清的就该删。
+    """
+    if not ARCHIVE.is_dir():
+        return []                      # 没有归档目录就没有这个风险面
+    readme = ARCHIVE / "README.md"
+    if not readme.is_file():
+        return [
+            "✗ L5 归档目录缺 README：doc/archive/ 存在但没有 README.md —— "
+            "归档必须自己交代「谁、哪次、为什么留着」；不写就没人敢删，最后烂在仓库里"
+        ]
+    text = readme.read_text(encoding="utf-8")
+    orphans = [p.name for p in sorted(ARCHIVE.iterdir())
+               if p.name != "README.md" and p.name not in text]
+    if orphans:
+        return [
+            "✗ L5 这些归档条目没在 doc/archive/README.md 里说明来历："
+            + "、".join(orphans)
+            + " —— 归档不是垃圾抽屉：写清「谁、哪次、为什么留着」，"
+              "说不清的就删掉，别留着等下一个人猜"
+        ]
+    return []
 
 
 def _check_secret() -> list[str]:
@@ -124,7 +159,7 @@ def main() -> int:
     if errs:
         print("\n".join(errs))
         return 1 if args.strict else 0
-    print("✓ G1 三层边界成立（目录各就各位、契据齐全、src/ 无路径字面量、密钥未入库）")
+    print("✓ G1 三层边界成立（目录各就各位、契据齐全、src/ 无路径字面量、密钥未入库、归档有交代）")
     return 0
 
 

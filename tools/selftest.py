@@ -200,6 +200,14 @@ def l4_secret(d: Path) -> None:
     (d / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
 
 
+def l5_orphan(d: Path) -> None:
+    """往归档里丢个东西却不写来历——三个月后没人知道它是什么，也没人敢删。"""
+    a = d / "doc" / "archive"
+    a.mkdir(parents=True, exist_ok=True)
+    (a / "README.md").write_text("# 归档\n\n这里放着已退场的东西。\n", encoding="utf-8")
+    (a / "orphan.json").write_text("{}\n", encoding="utf-8")
+
+
 def g2_weight(d: Path) -> None:
     p = d / "src" / "metrics.yaml"
     p.write_text(p.read_text(encoding="utf-8").replace("w: 1.0", "w: 0.9"), encoding="utf-8")
@@ -441,6 +449,8 @@ CASES: list[dict] = [
 
     {"name": "G1 L4 密钥没进 gitignore", "tool": ["tools/layout_check.py", "--strict"],
      "mutate": l4_secret, "exit": 1, "text": "L4"},
+    {"name": "G1 L5 归档里有个没交代的条目", "tool": ["tools/layout_check.py", "--strict"],
+     "mutate": l5_orphan, "exit": 1, "text": "L5"},
 
     {"name": "G2 裸夹具绿", "tool": ["tools/config_check.py", "--strict"],
      "mutate": None, "exit": 0, "text": "✓"},
