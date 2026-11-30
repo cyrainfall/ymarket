@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""ingest_valuation.py — 把 MCP 取回的估值 / 利率数据灌进累积状态。
+"""ingest_valuation.py —— 注意：这是**旧源的归档入口**，不是当前取数路径。
+
+2026-11-30 起估值改走 `dj:`（蛋卷 index_eva），本脚本写入的 `val_*_pe`、
+`val_cn10y` 等键都已标 `retired: true`，不再被任何市场引用，**不进任何结论**。
+它保留下来只是为了把 src/backfill/valuation.json 那份 mxapi 历史归档进 state。
+不要用它「补」当前估值——补进去的是冻结键，页面上不会有任何变化。
+
+ingest_valuation.py — 把 MCP 取回的估值 / 利率数据灌进累积状态。
 
 为什么需要单独一个入口：这些数据来自 mx-ds-mcp，而 MCP 只能由 agent 在会话里
 调用，`src/daily.py` 是纯脚本、拿不到。所以把「取数」和「用数」分开：

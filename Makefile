@@ -25,7 +25,7 @@ help:
 	@echo "make caliber-diff    看这次口径改了什么"
 	@echo "make caliber-approve 人确认口径变更（agent 不许代跑）"
 	@echo ""
-	@echo "make ingest-valuation 灌入 MCP 取回的估值数据（agent 会话里配合 mx-ds-mcp 用）"
+	@echo "make ingest-valuation 归档旧源估值历史（写入的都是 retired 键，不进任何结论）"
 	@echo "make backup          备份累积状态库到仓库外（默认 ~/Backups/ymarket）"
 
 ## ── 闸门（挂载点） ─────────────────────────────────────

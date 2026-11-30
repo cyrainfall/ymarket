@@ -16,15 +16,18 @@
 
 ```bash
 make help          # 全部命令
-make build         # 重新采集 + 生成交付物（联网，1-2 分钟）
+make build         # 重新采集 + 生成交付物（联网，3-5 分钟）
 make rebuild       # 不联网重渲染（改样式/文案后用，秒级）
 make verify        # 推送前必须过
 make verify-all    # 全绿 + 刷新状态基线
-make ingest-valuation  # 灌入历史估值（src/backfill/valuation.json，一次性/补历史）
 ```
 
-估值的历史深度来自 `src/backfill/valuation.json`（`make ingest-valuation` 灌一次）；
-之后每天由 `mxapi:` 增量更新最近 24 个月，`make build` 自动做。
+估值**不需要任何手工灌数**：`dj:`（蛋卷 index_eva，无密钥）在 `make build` 里
+直接取周频原始序列（约 516 点 ≈ 10 年），PE 与 PB 同源同窗，分位由我们自己算。
+
+> `make ingest-valuation` 是**旧源的归档入口**，只服务于 `src/backfill/valuation.json`
+> 里那份 mxapi 历史。它写进去的 `val_*_pe / val_cn10y` 都已标 `retired: true`，
+> **不进任何结论**。别用它「补」当前估值——补进去的是冻结键，页面上不会有任何变化。
 
 依赖：`requests`、`PyYAML`。Python 3.9+。
 
@@ -32,8 +35,9 @@ make ingest-valuation  # 灌入历史估值（src/backfill/valuation.json，一�
 （已 gitignore，`chmod 600`）。`src/daily.py` 启动时读它，环境变量优先。
 缺 key 时对应指标会跳过并标 `SKIP`。
 
-**不需要 mx-ds-mcp**：宏观走东财 EDB 直连（无 key 无额度），
-指数 PE/EPS 走妙想 Skills API（MX_APIKEY，按每日调用次数计，与 MCP 积分池分开）。
+**不需要 mx-ds-mcp**（积分已耗尽，也不该回到按积分计费的路径）：
+宏观走东财 EDB 直连（无 key 无额度），指数 PE/PB 走蛋卷 `index_eva`（无密钥），
+沪深300 的 EPS 同比走妙想 Skills API（`MX_APIKEY`，按每日调用次数计）。
 
 ## 目录
 
