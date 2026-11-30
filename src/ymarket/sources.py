@@ -530,9 +530,10 @@ def collect(needed_raw: List[str], log=print, cache_dir: str = CACHE_DIR):
             continue
 
         if proto == "mx":
-            # 估值等 MCP 数据由 tools/ingest_valuation.py 写进 state，
-            # 纯脚本这边既抓不到、也不该假装抓到了。
-            status[key] = "ok 由 ingest 提供（MCP 取数，不联网抓取）"
+            # `mx:` 是退场的协议：2026-11-30 起估值走 `dj:`（蛋卷），由 build 自己取。
+            # 保留这条分支只为 `_stripped()` 能继续给库里的历史 mx 序列去前缀；
+            # 配置里再出现 mx: 键会被 G3 直接拦住（见 freshness_check）。
+            status[key] = "RETIRED 该源已停用（估值改走 dj:）"
             continue
 
         if proto == "fred":

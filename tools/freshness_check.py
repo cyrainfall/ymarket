@@ -98,22 +98,15 @@ def check() -> list[str]:
             if not str(metric.get("raw", "")).startswith("mx:"):
                 continue
             latest = market_latest(conn, [key])
-            if latest is None:
-                errs.append(
-                    f"✗ G3 {key}（{metric.get('label')}）库里没有数据 —— "
-                    f"跑 python3 tools/ingest_valuation.py 灌入初始快照"
-                )
-                continue
-            lag = (today - as_date(latest)).days
-            if lag > 90:
-                errs.append(
-                    f"✗ G3 {key}（{metric.get('label')}）最新 {latest}，已 {lag} 天 —— "
-                    f"估值数据是 MCP 抓的、脚本不会自己更新；用 mx-ds-mcp 取最新后 "
-                    f"跑 tools/ingest_valuation.py"
-                )
-            elif lag > 45:
-                print(f"! G3(warn) {key}（{metric.get('label')}）最新 {latest}，"
-                      f"已 {lag} 天 —— 月度数据，超过 45 天该补一次了")
+            # `mx:` 是已经退场的协议前缀：2026-11-30 起估值走 `dj:`（蛋卷），
+            # 由 make build 自动取；旧键标了 retired 冻结为史。
+            # 这条分支现在的作用不是「提醒去补数」，而是「拦住又把它加回来」——
+            # 配置里再出现 mx: 键，说明有人照着旧文档往回改。
+            errs.append(
+                f"✗ G3 {key}（{metric.get('label')}）用 mx: 前缀 —— 这个协议已停用，"
+                f"估值改走 dj:（蛋卷 index_eva，make build 自动取）；"
+                f"旧键请标 retired: true 冻结，不要再抓"
+            )
     finally:
         conn.close()
     return errs

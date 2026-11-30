@@ -78,11 +78,14 @@ report / dashboard         deliver/<date>/{report.md, dashboard.html, digest.txt
    点阵图：一行一个市场、横轴是历史分位、颜色是维度族。**别再改回矩阵**——
    稀疏不是布局问题，是数据形状问题。
 
-9. **估值数据只能由 agent 经 MCP 取，脚本抓不到。** `mx-ds-mcp` 是会话级工具，
-   `src/daily.py` 是纯脚本。所以形成两段式：agent 取数 → `tools/ingest_valuation.py`
-   写 `state/` → `daily.py` 读库算分位。代价是**日报的估值部分不会自己更新**，
-   靠 G3 的 mx 分支提醒（45 天 warn / 90 天 error）。若哪天有了 HTTP 直连源，
-   这一段可以收回到 `sources.py`。
+9. ~~**估值数据只能由 agent 经 MCP 取，脚本抓不到。**~~ **已解决（2026-11-30）**：
+   估值改走 `dj:`（蛋卷 index_eva，无密钥、HTTP 直连），`make build` 自动取周频
+   516 点，两段式（agent 取数 → ingest 写库）整个消失。旧的 `mx:` 协议、
+   `src/backfill/valuation.json`、`tools/ingest_valuation.py` 一并退场：前两者
+   移到 `doc/archive/`（连 Makefile 入口），`mx:` 只剩一个分支给老序列去前缀，
+   且配置里再出现 `mx:` 键会被 G3 直接判红。
+   **教训**：当时写「若哪天有了 HTTP 直连源，这一段可以收回」是对的——
+   但收回时必须把旧入口一起删掉，否则文档、空态提示、G3 分支会同时说错话。
 
 10. **估值的分位窗口是「自 2019 起的月度 PE」而不是 756 个交易日。** 估值是月度数据，
     756 日窗口只取到约 36 个月度点，太短；实际取的是全量历史（95 个点）。
@@ -144,7 +147,7 @@ report / dashboard         deliver/<date>/{report.md, dashboard.html, digest.txt
     2026-11-29 实测：`mkapi2.dfcfs.com/finskillshub/api/claw/query` 直连可用，
     返回的 PE 13.66 / EPS 1.0785 与 MCP 完全一致。
     **代价与边界**：mxapi 单次只回约 24 个月，更早的历史靠
-    `src/backfill/valuation.json` 一次性灌库，之后每天增量更新最近日期。
+    已改为 `dj:` 周频直取（见第 9 条），`src/backfill/` 不再存在。
     东财 EDB 没有社融和国债收益率的报表名（试过 10 余个候选都不存在）。
 
 18. **A股风险溢价（ERP）已移除。** 它的分母是中债 10Y，而中债 10Y 找不到

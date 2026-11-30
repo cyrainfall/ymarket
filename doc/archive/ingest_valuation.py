@@ -3,8 +3,10 @@
 
 2026-11-30 起估值改走 `dj:`（蛋卷 index_eva），本脚本写入的 `val_*_pe`、
 `val_cn10y` 等键都已标 `retired: true`，不再被任何市场引用，**不进任何结论**。
-它保留下来只是为了把 src/backfill/valuation.json 那份 mxapi 历史归档进 state。
-不要用它「补」当前估值——补进去的是冻结键，页面上不会有任何变化。
+它现在住在 doc/archive/，和它要灌的那份 JSON 在一起，是**纯归档**：
+Makefile 里已经没有入口了，仓库里也没有任何地方会调用它。
+不要用它「补」当前估值——补进去的是冻结键，页面上不会有任何变化；
+当前估值走 `dj:`，`make build` 自动取。
 
 ingest_valuation.py — 把 MCP 取回的估值 / 利率数据灌进累积状态。
 
@@ -13,7 +15,7 @@ ingest_valuation.py — 把 MCP 取回的估值 / 利率数据灌进累积状态
 
     agent 用 MCP 取 → 存成 JSON → 本脚本写 state/ymarket.db → daily.py 读库算分位
 
-JSON 契约（src/backfill/valuation.json 是范本）：
+JSON 契约（同目录 valuation-mxapi-2026-11.json 是范本）：
 
     {
       "columns": ["2026-11-27", ...],          # 日期，升序降序都行
@@ -28,10 +30,9 @@ JSON 契约（src/backfill/valuation.json 是范本）：
 而长度相等恰恰抓不出来，所以宁可在这一步多写几行解析、再加锚点抽样对照。
 
 用法：
-    python3 tools/ingest_valuation.py                        # 灌 backfill 范本
-    python3 tools/ingest_valuation.py --input /tmp/new.json  # 灌新取的快照
-    YMARKET_INGEST_INPUT=/tmp/new.json make ingest-valuation
-    python3 tools/ingest_valuation.py --dry-run              # 只校验不写库
+    python3 doc/archive/ingest_valuation.py                  # 灌同目录那份归档 JSON
+    python3 doc/archive/ingest_valuation.py --input /tmp/new.json
+    python3 doc/archive/ingest_valuation.py --dry-run        # 只校验不写库
 """
 from __future__ import annotations
 
@@ -44,10 +45,11 @@ import sqlite3
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# 归档脚本不在 tools/ 下，bootstrap 要自己找回去（doc/archive → 仓库根 → tools）
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths  # noqa: E402
 
-DEFAULT_INPUT = paths.SRC / "backfill" / "valuation.json"
+DEFAULT_INPUT = Path(__file__).resolve().parent / "valuation-mxapi-2026-11.json"
 NUM = re.compile(r"-?\d+(?:\.\d+)?")
 
 

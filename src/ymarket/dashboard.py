@@ -374,7 +374,7 @@ def _quadrant(cfg: dict, today: dict, series: dict, date: str, st: dict) -> str:
 
     if not pts:
         return ('<div class="nodata">还没有可用的估值数据 —— '
-                '跑 <code>python3 tools/ingest_valuation.py</code> 灌入</div>')
+                '跑 <code>make build</code>（估值走 dj: 源，构建时自动取）</div>')
 
     W, H = 900.0, 420.0
     L, R, T, B = 62.0, 24.0, 36.0, 48.0

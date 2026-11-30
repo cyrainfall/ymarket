@@ -25,9 +25,9 @@ make verify-all    # 全绿 + 刷新状态基线
 估值**不需要任何手工灌数**：`dj:`（蛋卷 index_eva，无密钥）在 `make build` 里
 直接取周频原始序列（约 516 点 ≈ 10 年），PE 与 PB 同源同窗，分位由我们自己算。
 
-> `make ingest-valuation` 是**旧源的归档入口**，只服务于 `src/backfill/valuation.json`
-> 里那份 mxapi 历史。它写进去的 `val_*_pe / val_cn10y` 都已标 `retired: true`，
-> **不进任何结论**。别用它「补」当前估值——补进去的是冻结键，页面上不会有任何变化。
+> 旧源的 mxapi 历史与灌库脚本已移到 `doc/archive/`（纯归档，Makefile 里没有入口，
+> 仓库里也没有任何地方会调用它）。它写进去的 `val_*_pe / val_cn10y` 都已标
+> `retired: true`，**不进任何结论**。别用它「补」当前估值——补进去的是冻结键。
 
 依赖：`requests`、`PyYAML`。Python 3.9+。
 

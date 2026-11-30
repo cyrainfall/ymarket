@@ -241,6 +241,14 @@ def g3_stale(d: Path) -> None:
     conn.close()
 
 
+def g3_mx(d: Path) -> None:
+    """把已退场的 mx: 源加回配置——G3 要拦住，而不是提示去「补数」。"""
+    p = d / "src" / "metrics.yaml"
+    p.write_text(p.read_text(encoding="utf-8").rstrip("\n")
+                 + '\n  - {key: fx_mx, label: 旧源估值, raw: "mx:WHATEVER"}\n',
+                 encoding="utf-8")
+
+
 def g4_thin(d: Path) -> None:
     conn = sqlite3.connect(str(d / "state" / "ymarket.db"))
     conn.execute("UPDATE scores SET coverage=0.20")
@@ -450,6 +458,8 @@ CASES: list[dict] = [
      "mutate": None, "exit": 0, "text": "✓"},
     {"name": "G3 数据过期", "tool": ["tools/freshness_check.py", "--strict"],
      "mutate": g3_stale, "exit": 1, "text": "G3"},
+    {"name": "G3 把退场源加回配置", "tool": ["tools/freshness_check.py", "--strict"],
+     "mutate": g3_mx, "exit": 1, "text": "mx:"},
 
     {"name": "G4 裸夹具绿", "tool": ["tools/coverage_check.py", "--strict"],
      "mutate": None, "exit": 0, "text": "✓"},
