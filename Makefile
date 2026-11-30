@@ -14,13 +14,13 @@ SHELL := /bin/bash
 
 help:
 	@echo "make readonly        静态闸门：布局 / 口径配置 / 口径锁（秒级）"
-	@echo "make chain           链路闸门：新鲜度 / 覆盖率 / 状态单调 / 交付物指纹 / 机会窗与板块落点"
+	@echo "make chain           链路闸门：新鲜度 / 覆盖率 / 状态单调 / 交付物指纹 / 机会窗·板块·估值轴落点"
 	@echo "make verify          readonly + chain（推送前必须过）"
 	@echo "make selftest        闸门回归（闸门自己也要被测）"
 	@echo "make check-ledger    纠正账本自检（记了就得说清楚）"
 	@echo "make verify-all      以上全部，末尾刷新状态基线"
 	@echo ""
-	@echo "make build           重新采集 + 生成交付物（联网，1-2 分钟）"
+	@echo "make build           重新采集 + 生成交付物（联网，3-5 分钟）"
 	@echo "make rebuild         不联网重渲染交付物（改 CSS/文案后用，秒级）"
 	@echo "make caliber-diff    看这次口径改了什么"
 	@echo "make caliber-approve 人确认口径变更（agent 不许代跑）"
