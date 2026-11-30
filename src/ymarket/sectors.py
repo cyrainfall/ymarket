@@ -2,9 +2,9 @@
 
 它和「市场层」的分工：
   市场层（us/cn/hk/jp/crypto）回答「这个市场整体贵不贵」——一个尺度；
-  板块层回答「这个市场内部哪一块便宜」——42 个横截面。
+  板块层回答「这个市场内部哪一块便宜」——行业 + 宽基的横截面。
   两者不是同一把尺子，所以板块分位**不进**恐慌分、也不进机会窗排序键
-  （G11-c 看守）。混进去等于用一个 42 选 1 的数字去改 5 选 1 的结论。
+  （G11-c 看守）。混进去等于用一个 N 选 1 的数字去改 5 选 1 的结论。
 
 它判不了什么：
   分位只说「价格相对它自己的历史」，不说明盈利会不会回来。
@@ -107,8 +107,11 @@ def build_sectors(sec_cfg: dict, st: dict, series: Dict[str, list], date: str) -
     stale_days = int(settings.get("stale_days", STALE_DAYS))
     hints = settings.get("type_hints") or {}
 
-    def measure(code: str, kind: str) -> Optional[dict]:
-        s = series.get(f"sec_{code}_{kind}")
+    def measure(code: str, kind: str, reuse: Optional[str] = None) -> Optional[dict]:
+        # reuse：这个指数的估值轴已经是某市场层的序列（沪深300 / 恒生 / 标普500）。
+        # 不另存一份，直接复用 —— 同一份数据在交付物里出现两次时，两处的数必须
+        # 由构造保证相等，而不是「应该相等」。G11-a 核对 reuse 确实被市场引用。
+        s = series.get(reuse or f"sec_{code}_{kind}")
         if not s:
             return None
         hit = latest_on(s, date)
@@ -132,8 +135,8 @@ def build_sectors(sec_cfg: dict, st: dict, series: Dict[str, list], date: str) -
             continue
         low = code.lower()
         by = str(sec.get("by") or "PE").upper()
-        pe = measure(low, "pe")
-        pb = measure(low, "pb")
+        pe = measure(low, "pe", sec.get("reuse"))
+        pb = measure(low, "pb", sec.get("reuse_pb"))
         main = pe if by == "PE" else pb
         if main is None:
             missing.append(sec.get("name") or code)
@@ -184,8 +187,10 @@ def build_sectors(sec_cfg: dict, st: dict, series: Dict[str, list], date: str) -
     if not rows:
         summary = "板块层没有可用序列（检查 dj 源与 sectors.yaml 的 code）"
     else:
-        summary = (f"共 {len(rows)} 个板块，低估 {len(cheap)} 个"
-                   f"（盈利谷底型 {len(low_e)}、盈利高位型 {len(hi_e)}）")
+        # 两个计数是独立的：低估看「主看指标低」，背离看「两个指标差得远」。
+        # 写成「低估 N 个（其中背离 M）」会让人以为 M 是 N 的子集。
+        summary = (f"共 {len(rows)} 个指数 · 低估 {len(cheap)}"
+                   f" · 背离 {len(low_e) + len(hi_e)}（谷底 {len(low_e)}、高位 {len(hi_e)}）")
 
     wins = sorted({r["window"] for r in rows})
     return {
@@ -203,7 +208,7 @@ def build_sectors(sec_cfg: dict, st: dict, series: Dict[str, list], date: str) -
 
 
 def report_rows(built: dict) -> List[dict]:
-    """日报里只列「便宜的头部 + 全部背离行」——全表 42 行在日报里没人读。"""
+    """日报里只列「便宜的头部 + 全部背离行」——全表几十行在日报里没人读。"""
     limit = built["report_limit"]
     head = built["rows"][:limit]
     extra = [r for r in built["rows"][limit:] if r["div_key"]]

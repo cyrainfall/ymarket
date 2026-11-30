@@ -1,9 +1,11 @@
 {
-  "approved_at": "2026-11-29 23:42:12",
+  "approved_at": "2026-11-30 23:31:31",
   "approved_by": "cyx",
   "caliber": {
     "markets": {
       "cn": {
+        "earnings": "val_cn_eps_yoy",
+        "erp": null,
         "expect_coverage": 0.4,
         "metrics": [
           {
@@ -61,9 +63,13 @@
             "w": 0.0
           }
         ],
-        "name": "A股"
+        "name": "A股",
+        "valuation": "val_cn_pe",
+        "valuation_pb": "val_cn_pb"
       },
       "crypto": {
+        "earnings": null,
+        "erp": null,
         "expect_coverage": 1.0,
         "metrics": [
           {
@@ -85,9 +91,13 @@
             "w": 0.4
           }
         ],
-        "name": "加密"
+        "name": "加密",
+        "valuation": null,
+        "valuation_pb": null
       },
       "hk": {
+        "earnings": null,
+        "erp": "val_erp_hk",
         "expect_coverage": 1.0,
         "metrics": [
           {
@@ -109,9 +119,13 @@
             "w": 0.5
           }
         ],
-        "name": "港股"
+        "name": "港股",
+        "valuation": "val_hk_pe",
+        "valuation_pb": "val_hk_pb"
       },
       "jp": {
+        "earnings": null,
+        "erp": null,
         "expect_coverage": 1.0,
         "metrics": [
           {
@@ -133,9 +147,13 @@
             "w": 0.5
           }
         ],
-        "name": "日股"
+        "name": "日股",
+        "valuation": null,
+        "valuation_pb": null
       },
       "us": {
+        "earnings": null,
+        "erp": "val_erp_us",
         "expect_coverage": 1.0,
         "metrics": [
           {
@@ -202,113 +220,224 @@
             "w": 0.1
           }
         ],
-        "name": "美股"
+        "name": "美股",
+        "valuation": "val_us_pe",
+        "valuation_pb": "val_us_pb"
       }
     },
+    "schema": 2,
     "settings": {
       "alert_score": 85,
+      "div_hi": 25,
+      "div_lo": -25,
       "min_obs": 60,
       "pct_window": 756,
       "systemic_count": 3
     },
     "watchlist": [
       {
+        "den": null,
         "key": "w_tnx",
         "label": "10Y美债收益率",
+        "num": null,
+        "op": "identity",
         "raw": "fred:DGS10"
       },
       {
+        "den": null,
         "key": "w_gold",
         "label": "黄金",
+        "num": null,
+        "op": "identity",
         "raw": "em:101.GC00Y"
       },
       {
+        "den": null,
         "key": "w_dxy",
         "label": "美元指数",
+        "num": null,
+        "op": "identity",
         "raw": "em:100.UDI"
       },
       {
+        "den": null,
         "key": "w_jpy",
         "label": "美元日元",
+        "num": null,
+        "op": "identity",
         "raw": "em:119.USDJPY"
       },
       {
+        "den": null,
         "key": "w_vxeem",
         "label": "新兴市场波指",
+        "num": null,
+        "op": "identity",
         "raw": "cboe:VXEEM"
       },
       {
+        "den": null,
         "key": "w_hy",
         "label": "高收益债利差",
+        "num": null,
+        "op": "identity",
         "raw": "fred:BAMLH0A0HYM2"
       },
       {
-        "key": "val_hs300_pe",
-        "label": "沪深300 PE",
-        "raw": "mxapi:沪深300指数近24个月每月末的市盈率PE(TTM)"
-      },
-      {
-        "key": "val_hsi_pe",
-        "label": "恒生 PE",
-        "raw": "mxapi:恒生指数近24个月每月末的市盈率PE(TTM)"
-      },
-      {
-        "key": "val_spx_pe",
+        "den": null,
+        "key": "val_us_pe",
         "label": "标普500 PE",
+        "num": null,
+        "op": "identity",
+        "raw": "dj:SP500:pe"
+      },
+      {
+        "den": null,
+        "key": "val_us_pb",
+        "label": "标普500 PB",
+        "num": null,
+        "op": "identity",
+        "raw": "dj:SP500:pb"
+      },
+      {
+        "den": null,
+        "key": "val_hk_pe",
+        "label": "恒生 PE",
+        "num": null,
+        "op": "identity",
+        "raw": "dj:HKHSI:pe"
+      },
+      {
+        "den": null,
+        "key": "val_hk_pb",
+        "label": "恒生 PB",
+        "num": null,
+        "op": "identity",
+        "raw": "dj:HKHSI:pb"
+      },
+      {
+        "den": null,
+        "key": "val_cn_pe",
+        "label": "沪深300 PE",
+        "num": null,
+        "op": "identity",
+        "raw": "dj:SH000300:pe"
+      },
+      {
+        "den": null,
+        "key": "val_cn_pb",
+        "label": "沪深300 PB",
+        "num": null,
+        "op": "identity",
+        "raw": "dj:SH000300:pb"
+      },
+      {
+        "den": null,
+        "key": "val_spx_pe",
+        "label": "标普500 PE（旧源，冻结）",
+        "num": null,
+        "op": "identity",
         "raw": "mxapi:标普500指数近24个月每月末的市盈率PE(TTM)"
       },
       {
+        "den": null,
+        "key": "val_hsi_pe",
+        "label": "恒生 PE（旧源，冻结）",
+        "num": null,
+        "op": "identity",
+        "raw": "mxapi:恒生指数近24个月每月末的市盈率PE(TTM)"
+      },
+      {
+        "den": null,
+        "key": "val_hs300_pe",
+        "label": "沪深300 PE（旧源，冻结）",
+        "num": null,
+        "op": "identity",
+        "raw": "mxapi:沪深300指数近24个月每月末的市盈率PE(TTM)"
+      },
+      {
+        "den": "fred:DGS10",
         "key": "val_erp_hk",
         "label": "港股风险溢价",
+        "num": "dj:HKHSI:pe",
+        "op": "erp",
         "raw": null
       },
       {
+        "den": "fred:DGS10",
         "key": "val_erp_us",
         "label": "美股风险溢价",
+        "num": "dj:SP500:pe",
+        "op": "erp",
         "raw": null
       },
       {
+        "den": null,
         "key": "val_cn_eps_yoy",
         "label": "沪深300盈利同比",
+        "num": null,
+        "op": "yoy",
         "raw": "mxapi:沪深300指数近24个月每月末的每股收益EPS(TTM)"
       },
       {
+        "den": null,
         "key": "liq_nfci",
         "label": "芝加哥金融条件NFCI",
+        "num": null,
+        "op": "identity",
         "raw": "fred:NFCI"
       },
       {
+        "den": null,
         "key": "liq_rrp",
         "label": "隔夜逆回购RRP",
+        "num": null,
+        "op": "identity",
         "raw": "fred:RRPONTSYD"
       },
       {
+        "den": null,
         "key": "liq_res",
         "label": "美联储准备金",
+        "num": null,
+        "op": "identity",
         "raw": "fred:WRESBAL"
       },
       {
+        "den": null,
         "key": "liq_cn_m2",
         "label": "中国M2同比",
+        "num": null,
+        "op": "identity",
         "raw": "edb:RPT_ECONOMY_CURRENCY_SUPPLY.BASIC_CURRENCY_SAME"
       },
       {
+        "den": null,
         "key": "liq_cn_m1",
         "label": "中国M1同比",
+        "num": null,
+        "op": "identity",
         "raw": "edb:RPT_ECONOMY_CURRENCY_SUPPLY.CURRENCY_SAME"
       },
       {
+        "den": "edb:RPT_ECONOMY_CURRENCY_SUPPLY.CURRENCY_SAME",
         "key": "liq_cn_gap",
         "label": "中国M2-M1剪刀差",
+        "num": "edb:RPT_ECONOMY_CURRENCY_SUPPLY.BASIC_CURRENCY_SAME",
+        "op": "sub",
         "raw": null
       },
       {
+        "den": null,
         "key": "liq_cn_pmi",
         "label": "中国制造业PMI",
+        "num": null,
+        "op": "identity",
         "raw": "edb:RPT_ECONOMY_PMI.MAKE_INDEX"
       }
     ]
   },
-  "hash": "dcf301dc111a5f4d9ab7cb89c75a91456db312f217dcf094f5dbc0ac0c1951e1",
-  "note": "由 make caliber-approve 写入；改 metrics.yaml 后必须重新确认"
+  "hash": "ceea92a615af445b8b741b0b68b42c439d9fdfe11a4b0ee8c44c4128dccd9f9a",
+  "note": "由 make caliber-approve 写入；改 metrics.yaml 后必须重新确认",
+  "schema": 2
 }

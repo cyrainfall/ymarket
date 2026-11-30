@@ -7,7 +7,7 @@ import math
 from typing import Dict, List, Optional
 
 from .core import (asof_by_market, band_of, contagion, latest_on, liquidity_light,
-                   opportunity, pct_rank, sync_ratio, valuation_keys, window_label)
+                   opportunity, pct_rank, sync_ratio, valuation_keys, window_span)
 
 CSS = """
 :root{
@@ -517,15 +517,24 @@ def _opp_section(cfg: dict, opp: dict) -> str:
             zc = ZONE_COLOR[r["zone"]]
             bar = (f'<span class="obar"><i style="width:{r["opp"]:.0f}%;'
                    f'background:{zc}"></i></span>{r["opp"]:.0f}')
+        # PB 分位与背离都先落成变量：Python 3.9 的 f-string 里不能再嵌同引号的 f-string
+        pb_mini = "—" if r["pb_pct"] is None else f'{r["pb_pct"]:.0f}'
+        div_cell = "—" if not r["div"] else (
+            f'<span style="color:var(--warn);font-weight:600">'
+            f'{html.escape(r["div_label"])}</span>'
+            f'<span class="mini">{r["spread"]:+.0f}</span>')
         body.append(
-            f'<tr class="opprow r-{r["zone"]}" data-market="{r["market"]}">'
+            f'<tr class="opprow r-{r["zone"]}" data-market="{r["market"]}"'
+            f' data-divergence="{html.escape(r["div"])}">'
             f'<td>{html.escape(r["name"])}</td>'
             f'<td class="num" style="color:{r["color"]};font-weight:600">'
             f'{_n(r["score"])}<span class="mini">{html.escape(r["band"])}</span></td>'
             f'<td class="num">{r["pe"]:.2f}</td>'
             f'<td class="num"><span class="tag" style="background:{bg};color:{fg};'
             f'font-weight:600">{r["val_pct"]:.0f}</span>'
+            f'<span class="mini">PB {pb_mini}</span>'
             f'<span class="mini">{r["val_window"]}</span></td>'
+            f'<td class="num">{div_cell}</td>'
             f'<td class="num">{erp_txt}</td>'
             f'<td class="num">{earn_txt}</td>'
             f'<td class="num">{bar}</td>'
@@ -542,7 +551,7 @@ def _opp_section(cfg: dict, opp: dict) -> str:
     return f"""<section id="opp"><h2>机会窗 <small>恐慌 × 估值 → 一个排序键；不是收益预测</small></h2>
 {head}
 <table><thead><tr><th>市场</th><th class="num">恐慌分</th><th class="num">PE</th>
-<th class="num">估值分位</th><th class="num">ERP（分位）</th>
+<th class="num">估值分位 PE/PB</th><th class="num">背离</th><th class="num">ERP（分位）</th>
 <th class="num">盈利同比（分位）</th><th class="num">机会窗</th><th>判定</th></tr></thead>
 <tbody>{''.join(body)}</tbody></table>
 <div class="two" style="margin-top:14px">
@@ -552,12 +561,16 @@ def _opp_section(cfg: dict, opp: dict) -> str:
 <div class="cap">机会窗 = 0.5×恐慌分 + 0.5×(100−估值分位)：<b>只用来排序</b>，没有回测过，
 也不是收益预测。它刻意<b>不含</b>流动性与盈利——那两项决定「能不能兑现」，
 写在左边的条件里。判定用「恐慌 ≥60 / 估值分位 &lt;50」切四个区：
-机会（恐慌且便宜）、陷阱（恐慌但贵）、等待（便宜但没人怕）、回避（又贵又不慌）。
-估值窗口只有约 95 个月度点，比日频分位的 756 日短，两者不要混着比。</div></section>"""
+机会（恐慌且便宜）、陷阱（恐慌但贵）、等待（便宜但没人怕）、回避（又贵又不慌）。<br>
+<b>估值分位写成 PE / PB 两个数，两者同源同窗</b>（周频，约 10 年），所以能相减：
+<b>背离 = PE 分位 − PB 分位</b>，读的是盈利相对净资产的位置（PE = PB / ROE）。
+差值为正说明 ROE 在历史低位——这时「贵」可能是盈利在谷底，不是价格在高处；
+差值为负则相反，便宜可能来自盈利在顶部。超过 ±25 就必须标出来（G10-b 判）。
+它<b>不进</b>机会窗排序键：那两项决定「该不该看」，背离决定「看到的是不是真的」。</div></section>"""
 
 
 def _sector_section(built: dict | None) -> str:
-    """板块机会：42 个指数的横截面，按主看指标的分位排序。
+    """板块机会：横截面（行业 + 宽基），按主看指标的分位排序。
 
     为什么必须每行写「主看 PE 还是 PB」：同一个指数，PE 分位与 PB 分位能差
     60 个点（基本面60 PE 36 / PB 1.6；中证银行 PE 98.6 / PB 61.7）。不声明主看
@@ -610,9 +623,9 @@ def _sector_section(built: dict | None) -> str:
 
     return (
         f'<section id="sectors"><h2>板块机会 <small>'
-        f'{len(rows)} 个板块的横截面；不是选股信号</small></h2>'
+        f'{len(rows)} 个指数的横截面（行业 + 宽基）；不是选股信号</small></h2>'
         f'{head}'
-        f'<table><thead><tr><th>板块</th><th>市场</th><th>类型</th>'
+        f'<table><thead><tr><th>指数</th><th>市场</th><th>类型</th>'
         f'<th class="num">主看</th><th class="num">分位</th><th>档</th>'
         f'<th class="num">ROE</th><th class="num">股息率</th><th>背离</th>'
         f'<th class="num">数据日</th></tr></thead>'
@@ -627,7 +640,8 @@ def _sector_section(built: dict | None) -> str:
         f'<br><b>这是候选池，不是结论：</b>分位只说明价格相对它自己的历史，'
         f'不说明盈利会不会回来。<b>板块分位不进恐慌分，也不进上面的机会窗排序键</b>'
         f'——那是市场层（5 个）的尺度，这里是横截面（{len(rows)} 个），混起来等于'
-        f'用一个 42 选 1 的数字去改 5 选 1 的结论。窗口 {html.escape(built["window_label"])}'
+        f'用一个 {len(rows)} 选 1 的数字去改 5 选 1 的结论。窗口 '
+        f'{html.escape(built["window_label"])}'
         f'（周频），与上面日频的 756 日窗口不是一回事。</div></section>'
     )
 
@@ -807,7 +821,7 @@ NFCI 低位=宽松、剪刀差收窄=钱在活化，这两项做了翻转；RRP 
     wrow = []
     skip = valuation_keys(cfg)      # 估值/ERP/盈利已有专节，这里不再重复
     for metric in cfg.get("watchlist", []):
-        if metric.get("family") == "流动性" or metric["key"] in skip:
+        if metric.get("family") == "流动性" or metric["key"] in skip or metric.get("retired"):
             continue
         s = series.get(metric["key"])
         if not s:
@@ -826,7 +840,7 @@ NFCI 低位=宽松、剪刀差收窄=钱在活化，这两项做了翻转；RRP 
             f'<span class="tag" style="background:{bg};color:{fg};font-weight:600">{p:.0f}</span>'
         )
         chg_txt = "—" if chg is None else f"{chg:+.2f}"
-        wl = window_label(hist, st["pct_window"])
+        wl = window_span(s, st["pct_window"])
         # 月度指标的窗口和日频不是一回事，用不同颜色提示，别让人横向比大小
         wcolor = "var(--tx3)" if wl == "3年" else "var(--warn)"
         wrow.append(

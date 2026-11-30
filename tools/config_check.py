@@ -10,6 +10,8 @@
   G2-e raw 前缀必须是已接的源（拼错前缀 → 永远 FAIL，却没人看采集日志）
   G2-f 每个市场必须声明 expect_coverage（G4 的判据依赖它）
   G2-g 流动性项必须声明 group（漏了就静默掉出一栏，页面上看不出来）
+  G10-a 每个市场的 valuation 必须配 valuation_pb，且两者**同源**（前缀相同）
+  G10-c retired 项冻结为史：不许被任何市场引用、必须有 raw（留住出处）
   G11-a 板块项必须声明 type / by / market（漏了就静默掉出表，页面上看不出来）
   G11-c 板块层不许被市场层引用（两个尺度混用，等于改口径而没人签字）
 
@@ -33,7 +35,7 @@ import paths  # noqa: E402
 import yaml  # noqa: E402
 
 OPS = {"identity", "ratio", "vol20", "dd60", "breadth", "amount_amp", "inv100", "erp", "yoy", "sub"}
-RAW_PREFIXES = {"cboe", "em", "yahoo", "kraken", "crypto", "fred", "mx", "edb", "mxapi"}
+RAW_PREFIXES = {"cboe", "em", "yahoo", "kraken", "crypto", "fred", "mx", "edb", "mxapi", "dj"}
 EPS = 1e-6
 
 
@@ -160,7 +162,62 @@ def check() -> list[str]:
                     f"会生成一个看着一样、其实是新的分组"
                 )
 
+    errs.extend(_check_valuation(cfg, {m.get("key"): m for m in watchlist}))
     errs.extend(_check_sectors(cfg))
+    return errs
+
+
+def _prefix(raw) -> str:
+    return str(raw or "").split(":", 1)[0] if raw else ""
+
+
+def _check_valuation(cfg: dict, watch: dict[str, dict]) -> list[str]:
+    """G10-a / G10-c：PE 与 PB 必须成对且同源；retired 项必须真的退场。
+
+    G10-a 为什么是硬判据：背离 = PE 分位 − PB 分位。两个分位的源或窗口不同，
+    减出来的是「两个口径的差」，不是盈利的位置——而页面上它长得跟真结论一样。
+    """
+    errs: list[str] = []
+
+    for mkey, m in (cfg.get("markets") or {}).items():
+        name = m.get("name") or mkey
+        vkey, pkey = m.get("valuation"), m.get("valuation_pb")
+        if not vkey:
+            continue
+        if not pkey:
+            errs.append(
+                f"✗ G10-a {mkey}（{name}）有 valuation 但没写 valuation_pb —— "
+                f"只有 PE 一个轴时，「贵」可能只是盈利在谷底；补上 PB 才能判背离"
+            )
+            continue
+        prefix_a = _prefix((watch.get(vkey) or {}).get("raw"))
+        prefix_b = _prefix((watch.get(pkey) or {}).get("raw"))
+        if prefix_a != prefix_b:
+            errs.append(
+                f"✗ G10-a {mkey}（{name}）的 PE 源 {prefix_a or '?'} 与 PB 源 "
+                f"{prefix_b or '?'} 不同 —— 背离必须是同一把尺子下的两个分位，"
+                f"不同源相减等于用两个口径的差冒充盈利位置"
+            )
+
+    referenced = set()
+    for m in (cfg.get("markets") or {}).values():
+        for field in ("valuation", "valuation_pb", "erp", "earnings"):
+            if m.get(field):
+                referenced.add(m[field])
+
+    for key, metric in watch.items():
+        if not metric.get("retired"):
+            continue
+        if key in referenced:
+            errs.append(
+                f"✗ G10-c {key} 标了 retired（冻结为史），却仍被某个市场引用 —— "
+                f"冻结的序列不再抓取，指过去就是一个永远不动的旧值"
+            )
+        if not metric.get("raw"):
+            errs.append(
+                f"✗ G10-c {key} 标了 retired 但没有 raw —— 出处丢了，"
+                f"以后没人说得清这条冻结序列当初从哪个源来"
+            )
     return errs
 
 
@@ -220,6 +277,23 @@ def _check_sectors(cfg: dict) -> list[str]:
 
         if not str(row.get("market") or "").strip():
             errs.append(f"✗ G11-a 板块 {name}（{code}）没写 market —— 表里会空一列")
+
+        # reuse：借用某个市场层的估值序列。它必须是市场真的在用的那一对键，
+        # 否则就成了「随便指一条序列冒充这个指数的估值」的后门。
+        refs = set()
+        for m in (cfg.get("markets") or {}).values():
+            for f in ("valuation", "valuation_pb"):
+                if m.get(f):
+                    refs.add(m[f])
+        for field in ("reuse", "reuse_pb"):
+            target = row.get(field)
+            if not target:
+                continue
+            if target not in refs:
+                errs.append(
+                    f"✗ G11-a 板块 {name}（{code}）的 {field}={target} 没被任何市场引用 —— "
+                    f"reuse 只能借市场层真正在用的估值序列，否则等于换个名字塞一条别的数据"
+                )
 
     # G11-c 板块层被市场层引用
     bad = []

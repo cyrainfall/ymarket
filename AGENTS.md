@@ -48,6 +48,7 @@ make verify-all    # 全绿 + 刷新状态基线
 | G7 | 交付物没被手改（全期）、上游变了必重跑（只判最新一期） | `tools/gen_manifest.py` | `make chain` |
 | G8 | 纠正必须交代固化形态 | `tools/corrections_ledger.py` | `make check-ledger` |
 | G9 | 库里有估值点，交付物就必须有机会窗落点 | `tools/opportunity_check.py` | `make chain` |
+| G10 | 每个市场 PE 必须配 PB 且同源、冻结序列不许被引用（a/c）、有分位就必须标背离（b） | `tools/config_check.py`（a/c）+ `tools/valuation_check.py`（b） | `make readonly` / `make chain` |
 | G11 | 板块项必须声明 type/by/market、不许被市场层引用；有序列就必须有落点、背离必须标、序列不许停更 | `tools/config_check.py`（a/c）+ `tools/sector_check.py`（b/d/e） | `make readonly` / `make chain` |
 
 新增规则时：写 checker → 挂进上表某一行 → `tools/selftest.py` 加红绿用例 → 本表加一行。

@@ -57,9 +57,40 @@ settings:
     消费: "同成长：先分清是杀估值还是杀盈利，消费的盈利拐点通常比价格慢两个季度"
     红利: "分红还在但盈利在退——核实股息是不是靠一次性收益撑着的"
     金融: "息差与资产质量压制 ROE；PB 低不等于安全，要看拨备和不良"
+    宽基: "宽基由多个行业拼成，ROE 位置反映的是整体盈利周期，不是某条产业的逻辑；背离只能当「现在便宜/贵得不明不白」看"
+
+# ── 宽基（21）──────────────────────────────────────────────
+# 宽基回答的问题和行业不同：行业问「这条产业便宜了没」，宽基问「大中小盘、
+# 成长价值、哪个市场这个尺度上便宜」。混在行业里读会得错结论——创业板 PE 10 分位
+# 不是「某个行业见底」，是整条成长带相对自己历史便宜。
+#
+# reuse / reuse_pb：沪深300 / 恒生 / 标普500 已经是市场层的估值轴。这里不另存
+# 一条序列，直接复用 val_* —— 同一份数据在交付物里出现两次时，两处的数必须
+# 由构造保证相等，而不是「应该相等」（G11-a 会核对 reuse 指向的键确实被市场引用）。
+sectors:
+  - {code: SP500,    name: 标普500,   market: 美股, type: 宽基, by: PE, reuse: val_us_pe, reuse_pb: val_us_pb}
+  - {code: NDX,      name: 纳指100,   market: 美股, type: 宽基, by: PE}
+  - {code: GDAXI,    name: 德国DAX,   market: 欧洲, type: 宽基, by: PE}
+  - {code: 935600,   name: MSCI印度,  market: 印度, type: 宽基, by: PE}
+  - {code: HKHSI,    name: 恒生指数,  market: 港股, type: 宽基, by: PE, reuse: val_hk_pe, reuse_pb: val_hk_pb}
+  - {code: HKHSCEI,  name: 国企指数,  market: 港股, type: 宽基, by: PE}
+  - {code: HSFML25,  name: 香港大盘,  market: 港股, type: 宽基, by: PE}
+  - {code: SPHCMSHP, name: 香港中小,  market: 港股, type: 宽基, by: PE}
+  - {code: SH000300, name: 沪深300,   market: A股,  type: 宽基, by: PE, reuse: val_cn_pe, reuse_pb: val_cn_pb}
+  - {code: SH000905, name: 中证500,   market: A股,  type: 宽基, by: PE}
+  - {code: SH000852, name: 中证1000,  market: A股,  type: 宽基, by: PE}
+  - {code: SH000903, name: 中证100,   market: A股,  type: 宽基, by: PE}
+  - {code: SH000010, name: 上证180,   market: A股,  type: 宽基, by: PE}
+  - {code: SH000016, name: 上证50,    market: A股,  type: 宽基, by: PE}
+  - {code: SZ399317, name: 国证A指,   market: A股,  type: 宽基, by: PE}
+  - {code: SZ399330, name: 深证100,   market: A股,  type: 宽基, by: PE}
+  - {code: SZ399001, name: 深证成指,  market: A股,  type: 宽基, by: PE}
+  - {code: SZ399006, name: 创业板指,  market: A股,  type: 宽基, by: PE}
+  - {code: SH000688, name: 科创50,    market: A股,  type: 宽基, by: PE}
+  - {code: SH000170, name: 50AH优选,  market: 港股, type: 宽基, by: PE}
+  - {code: CSI716567, name: MSCI中国, market: 中概, type: 宽基, by: PE}
 
 # ── 行业（24）──────────────────────────────────────────────
-sectors:
   - {code: CSIH11136, name: 中国互联,   market: 中概, type: 成长, by: PE}
   - {code: CSIH30533, name: 中概互联50, market: 中概, type: 成长, by: PE}
   - {code: HKHSTECH,  name: 恒生科技,   market: 港股, type: 成长, by: PE}

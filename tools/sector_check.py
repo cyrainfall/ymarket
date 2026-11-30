@@ -86,10 +86,23 @@ def check() -> list[str]:
         # 源停更时序列仍在库里，只是不再增长，后面每条判据都会用旧数据算出一个
         # 自洽的结论——那是最难发现的一种错。
         errs_stale: list[str] = []
-        srow = conn.execute(
-            "SELECT MAX(date) FROM obs WHERE metric LIKE 'sec\\_%' ESCAPE '\\'"
-        ).fetchone()
-        sec_max = srow[0] if srow else None
+        # 只统计「这一层真正用到」的序列。借市场层的那三对（reuse）本来就没有
+        # sec_ 行；用 sec_ 全前缀去判停更，会把它们的缺失误报成源停了。
+        used = []
+        for sec in sec_cfg.get("sectors") or []:
+            low = str(sec.get("code") or "").strip().lower()
+            if not low:
+                continue
+            for kind, f in (("pe", "reuse"), ("pb", "reuse_pb")):
+                if not sec.get(f):
+                    used.append(f"sec_{low}_{kind}")
+        sec_max = None
+        if used:
+            marks = ",".join("?" * len(used))
+            srow = conn.execute(
+                f"SELECT MAX(date) FROM obs WHERE metric IN ({marks})", used
+            ).fetchone()
+            sec_max = srow[0] if srow else None
         sdate = conn.execute("SELECT MAX(date) FROM scores").fetchone()
         report_date = (sdate[0] if sdate else None) or date
         if sec_max:
@@ -196,7 +209,7 @@ def check() -> list[str]:
         )
 
     if not errs:
-        print(f"✓ G11 板块机会落点齐全（{len(expected)} 个板块，"
+        print(f"✓ G11 板块机会落点齐全（{len(expected)} 个指数，"
               f"背离阈值 {div_hi:.0f}/{-div_lo:.0f}）")
     return errs
 

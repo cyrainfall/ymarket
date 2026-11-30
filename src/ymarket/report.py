@@ -4,8 +4,9 @@ from __future__ import annotations
 import datetime as dt
 from typing import Dict, List, Optional
 
-from .core import (BANDS, asof_by_market, band_of, contagion, latest_on, liquidity_light,
-                   opportunity, pct_rank, sync_ratio, valuation_keys, window_label)
+from .core import (BANDS, DIV_HI, DIV_LO, asof_by_market, band_of, contagion, latest_on,
+                   liquidity_light, opportunity, pct_rank, sync_ratio, valuation_keys,
+                   window_span)
 from .sectors import report_rows
 
 BAND_ICON = {
@@ -167,22 +168,42 @@ def build_report(
                 erp_txt = f"{e_val:+.2f}%"
                 if ep is not None:
                     erp_txt += f"（{ep:.0f}）"
+        pb = pb_p = None
+        pkey = m.get("valuation_pb")
+        if pkey and series.get(pkey):
+            hit_b = latest_on(series[pkey], date)
+            if hit_b:
+                b_asof, pb = hit_b
+                b_hist = [v for d, v in series[pkey] if d <= b_asof]
+                pb_p = pct_rank(b_hist, pb, st["pct_window"], st["min_obs"])
+        spread = (p - pb_p) if pb_p is not None else None
+        div = ""
+        if spread is not None and spread >= DIV_HI:
+            div = "盈利谷底型"
+        elif spread is not None and spread <= DIV_LO:
+            div = "盈利高位型"
         val_rows.append(
-            (mkey, m["name"], (today.get(mkey) or {}).get("score"), pe, p, asof, erp_txt)
+            (mkey, m["name"], (today.get(mkey) or {}).get("score"), pe, p, asof, erp_txt,
+             pb, pb_p, spread, div)
         )
 
     if val_rows:
         L.append("## 四、估值 × 恐慌")
         L.append("")
-        L.append("| 市场 | 恐慌分 | PE(TTM) | 估值分位 | 风险溢价 | 所在象限 |")
-        L.append("|---|---:|---:|---:|---:|---|")
-        for _k, name, score, pe, p, _a, erp_txt in sorted(val_rows, key=lambda r: -r[4]):
+        L.append("| 市场 | 恐慌分 | PE | PB | 估值分位 | 背离 | 风险溢价 | 所在象限 |")
+        L.append("|---|---:|---:|---:|---|---|---:|---|")
+        for _k, name, score, pe, p, _a, erp_txt, pb, pb_p, spread, div in sorted(
+                val_rows, key=lambda r: -r[4]):
             hot = score is not None and score >= 60
             zone = ("恐慌 · 偏贵（最差）" if hot and p >= 50 else
                     "恐慌 · 偏便宜（机会）" if hot else
                     "平静 · 偏贵" if p >= 50 else "平静 · 偏便宜")
             sc = "—" if score is None else f"{score:.0f}"
-            L.append(f"| {name} | {sc} | {pe:.2f} | **{p:.0f}** | {erp_txt} | {zone} |")
+            pb_txt = "—" if pb is None else f"{pb:.2f}"
+            vp_txt = f"**{p:.0f}**" + (" —" if pb_p is None else f" / {pb_p:.0f}")
+            div_txt = "—" if not div else f"{div}（{spread:+.0f}）"
+            L.append(f"| {name} | {sc} | {pe:.2f} | {pb_txt} | {vp_txt} | {div_txt} | "
+                     f"{erp_txt} | {zone} |")
         lo = min(r[4] for r in val_rows)
         hi = max(r[4] for r in val_rows)
         L.append("")
@@ -195,12 +216,26 @@ def build_report(
             L.append(f"> 各市场估值分位集中在 {lo:.0f}–{hi:.0f}，情绪与价格判断方向一致。")
         L.append("")
         L.append(
-            f"> 分位基于该市场自 2019 起的月度 PE 历史（约 95 个点）。"
+            f"> PE 与 PB 同源同窗（周频，约 10 年），所以「估值分位」写成 **PE / PB** 两个数；"
+            f"两者不同源时相减毫无意义，G10-a 会拦。"
             f"估值与恐慌正交，**不进恐慌分**；它回答「贵不贵」，不回答「会不会跌」。"
-            f"风险溢价 = 盈利收益率(100/PE) − 本币无风险利率（A股 用中债，港股/美股 用美债），"
+            f"风险溢价 = 盈利收益率(100/PE) − 本币无风险利率（港股/美股 用美债），"
             f"括号内是它的历史分位——越高越便宜。"
         )
         L.append("")
+        lo_e = [r for r in val_rows if r[10] == "盈利谷底型"]
+        hi_e = [r for r in val_rows if r[10] == "盈利高位型"]
+        if lo_e or hi_e:
+            L.append(
+                f"> **背离 = PE 分位 − PB 分位，它读的是盈利相对净资产的位置**"
+                f"（PE = PB / ROE）。差值为正说明 ROE 在历史低位：价格没怎么跌，"
+                f"是分母掉下去了——所以「贵」可能是盈利在谷底，不是价格在高处。"
+                f"差值为负则相反：便宜可能来自盈利在顶部。"
+                f"{'谷底型：' + '、'.join(f'{r[1]}（{r[9]:+.0f}）' for r in lo_e) + '。' if lo_e else ''}"
+                f"{'高位型：' + '、'.join(f'{r[1]}（{r[9]:+.0f}）' for r in hi_e) + '。' if hi_e else ''}"
+                f"背离阈值 ±{DIV_HI:.0f}，超过就必须写出来（G10-b 判）。"
+            )
+            L.append("")
 
     # ---- 机会窗：把「恐慌 × 估值」翻译成排序与条件
     opp = opportunity(cfg, series, today, date)
@@ -216,8 +251,8 @@ def build_report(
             L.append(f"> 流动性整体**宽松**（{opp['liq']['loose']}/{opp['liq']['n']} 项在松侧）："
                      f"折价有修复的钱。")
         L.append("")
-        L.append("| 市场 | 恐慌分 | 估值分位 | ERP（分位） | 盈利同比 | 机会窗 | 判定 | 逐市场条件 |")
-        L.append("|---|---:|---:|---:|---:|---:|---|---|")
+        L.append("| 市场 | 恐慌分 | 估值分位（PE / PB） | 背离 | ERP（分位） | 盈利同比 | 机会窗 | 判定 | 逐市场条件 |")
+        L.append("|---|---:|---|---|---:|---:|---:|---|---|")
         for r in opp["rows"]:
             erp_txt = "—"
             if r["erp"] is not None:
@@ -227,8 +262,11 @@ def build_report(
             earn_txt = "—" if r["earn"] is None else f'{r["earn"]:+.1f}%'
             own = [c for c in r["conds"] if not c.startswith("流动性")]
             conds = "；".join(own[:2]) or "—"
+            pb_cell = (f'{r["val_pct"]:.0f}' if r["pb_pct"] is None
+                       else f'{r["val_pct"]:.0f} / {r["pb_pct"]:.0f}')
+            div_cell = "—" if not r["div"] else f'{r["div_label"]}（{r["spread"]:+.0f}）'
             L.append(
-                f'| {r["name"]} | {_fmt(r["score"], 0)} | {r["val_pct"]:.0f} | {erp_txt} | '
+                f'| {r["name"]} | {_fmt(r["score"], 0)} | {pb_cell} | {div_cell} | {erp_txt} | '
                 f'{earn_txt} | {_fmt(r["opp"], 0)} | {r["zone_text"]} | {conds} |'
             )
         L.append("")
@@ -250,7 +288,7 @@ def build_report(
     watch = []
     skip = valuation_keys(cfg)      # 估值/ERP/盈利已有专节，跨资产里不再重复
     for metric in cfg.get("watchlist", []):
-        if metric["key"] in skip:
+        if metric["key"] in skip or metric.get("retired"):
             continue
         s = series.get(metric["key"])
         if not s:
@@ -266,7 +304,7 @@ def build_report(
         chg = (value - prev[-1]) if prev else None
         watch.append((
             metric["label"], value, p, asof, chg,
-            window_label(hist, st["pct_window"]),
+            window_span(s, st["pct_window"]),
             metric.get("family", ""), bool(metric.get("invert")),
         ))
     liq = [w for w in watch if w[6] == "流动性"]
@@ -326,7 +364,7 @@ def build_report(
         L.append(f"> {sectors['summary']}。窗口 {sectors['window_label']}（周频原始序列，"
                  f"分位由我们自己算，没用上游算好的）。")
         L.append("")
-        L.append("| 板块 | 市场 | 类型 | 主看 | 分位 | 档 | ROE | 股息率 | 背离 | 数据日 |")
+        L.append("| 指数 | 市场 | 类型 | 主看 | 分位 | 档 | ROE | 股息率 | 背离 | 数据日 |")
         L.append("|---|---|---|---|---:|---|---:|---:|---|---|")
         for r in sr:
             roe = "—" if r["roe"] is None else f'{r["roe"]*100:.1f}%'
@@ -340,7 +378,15 @@ def build_report(
             )
         L.append("")
         L.append(
-            "> **每个板块前面写着 PE 或 PB，是因为一把尺子量不了全部。**"
+            "> 表里 63 个指数分三类：**宽基 21**（问「大中小盘、成长价值、哪个市场这个尺度上便宜」）、"
+            "**行业 24**（问「这条产业便宜了没」）、**策略/红利 18**。宽基那一行的分位不是"
+            "「某个行业见底」，是整条指数相对自己历史的位置——**两类不能混着读**。"
+            "沪深300 / 恒生 / 标普500 直接借用第四节的市场级序列（不另存一份），"
+            "所以两处的数由构造保证相等。"
+        )
+        L.append("")
+        L.append(
+            "> **每个指数前面写着 PE 或 PB，是因为一把尺子量不了全部。**"
             "同一个指数，PE 分位与 PB 分位能差 60 个点：中证煤炭两者一致（都贵），"
             "基本面60 是 PE 36 / PB 1.6（背离）。PE 无意义的（如国证地产 pe=0）"
             "和红利/价值类一律看 PB——后者的定价核心本来就是「净资产折价 + 现金回报」。"
@@ -357,8 +403,8 @@ def build_report(
         L.append(
             "> **这是候选池，不是结论。** 分位只说明价格相对它自己的历史，"
             "不说明盈利会不会回来。板块分位**不进**恐慌分，也**不进**上节的机会窗排序键："
-            "那是市场层（5 个）的尺度，这里是横截面（42 个），"
-            "混起来等于用一个 42 选 1 的数字去改 5 选 1 的结论。"
+            f"那是市场层（5 个）的尺度，这里是横截面（{len(sectors['rows'])} 个），"
+            f"混起来等于用一个 {len(sectors['rows'])} 选 1 的数字去改 5 选 1 的结论。"
             f"表里只列了最便宜的 {sectors['report_limit']} 行 + 全部背离行，"
             "完整清单在仪表盘的「板块机会」一节。"
         )
@@ -471,8 +517,8 @@ def build_digest(
     wl = []
     val_keys = valuation_keys(cfg)
     for metric in cfg.get("watchlist", []):
-        if metric["key"] in val_keys:
-            continue          # 估值/ERP/盈利已经有单独一行，别在跨资产里重复
+        if metric["key"] in val_keys or metric.get("retired"):
+            continue          # 估值/ERP/盈利已经有单独一行；retired 冻结为史，不再展示
         s = series.get(metric["key"])
         if not s:
             continue
@@ -500,6 +546,14 @@ def build_digest(
         p = pct_rank(hist, pe, st["pct_window"], st["min_obs"])
         if p is not None:
             item = f"{m['name']} PE {pe:.1f}（{p:.0f}）"
+            pkey = m.get("valuation_pb")
+            if pkey and series.get(pkey):
+                hit_b = latest_on(series[pkey], date)
+                if hit_b:
+                    b_hist = [v for d, v in series[pkey] if d <= hit_b[0]]
+                    bp = pct_rank(b_hist, hit_b[1], st["pct_window"], st["min_obs"])
+                    if bp is not None:
+                        item += f"/PB（{bp:.0f}）"
             ekey = m.get("erp")
             s_e = series.get(ekey) if ekey else None
             if s_e:

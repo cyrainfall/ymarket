@@ -41,6 +41,7 @@ chain:
 	@python3 tools/gen_manifest.py --verify --strict
 	@python3 tools/opportunity_check.py --strict
 	@python3 tools/sector_check.py --strict
+	@python3 tools/valuation_check.py --strict
 
 check-ledger:
 	@python3 tools/corrections_ledger.py

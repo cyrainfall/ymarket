@@ -97,7 +97,8 @@ def _as_dict(series: Series) -> Dict[str, float]:
     return {d: v for d, v in series}
 
 
-_PROTOCOLS = ("cboe:", "em:", "yahoo:", "kraken:", "crypto:", "fred:", "mx:", "edb:", "mxapi:")
+_PROTOCOLS = ("cboe:", "em:", "yahoo:", "kraken:", "crypto:", "fred:", "mx:", "edb:",
+              "mxapi:", "dj:")
 
 
 def _stripped(key: str) -> str:
@@ -253,21 +254,26 @@ def build_metrics(cfg: dict, raw: Dict[str, Series], obs: Dict[str, Series]):
 
 
 # ------------------------------------------------------------------ 分位
-def window_label(hist: List[float], window: int) -> str:
-    """分位实际用了多长的窗口——写出来，别让读者猜。
+def window_span(series: Series, window: int) -> str:
+    """分位实际用了多长的窗口——按**日期跨度**说，不按点数说。
 
-    同一张表里混着两种频率：日频指标用 756 个交易日（约 3 年），
-    月度指标（估值、中债）只有约 70–95 个点，窗口退化成「自 2019 起的全量」。
-    表头统一印「3年分位」等于把两种口径说成一种，是诚实性问题。
+    点数不能跨频率比较：756 个交易日 ≈ 3 年，516 个周频点 = 10 年，
+    96 个月度点 = 8 年。旧版按点数分档（≥500 就叫「3年」），
+    于是 516 个周频点被印成「3年」——把 10 年写成 3 年，
+    读者会拿它跟日频的 3 年窗口横向比大小。
     """
-    n = min(len(hist), window)
-    if n >= 500:
-        return "3年"
-    if n >= 250:
-        return "1年"
-    if n >= 60:
-        return f"{n}点"
-    return f"{n}点"
+    if not series:
+        return "—"
+    used = series[-min(len(series), window):]
+    try:
+        a = dt.date.fromisoformat(str(used[0][0])[:10])
+        b = dt.date.fromisoformat(str(used[-1][0])[:10])
+    except ValueError:
+        return f"{len(used)}点"
+    years = (b - a).days / 365.25
+    if years >= 1.0:
+        return f"{years:.0f}年"
+    return f"{len(used)}点"
 
 
 def pct_rank(hist: List[float], value: float, window: int, min_obs: int) -> Optional[float]:
@@ -455,6 +461,16 @@ OPP_HOT = 60.0         # 与报告「≥60 算高位」保持一致，别另开�
 OPP_LOOSE = 70.0       # 宽松分位 ≥70 记为「宽松」
 OPP_TIGHT = 30.0       # 宽松分位 ≤30 记为「偏紧」
 
+# 市场层背离阈值：PE 分位 − PB 分位 到这个数就必须交代。
+# 板块层在 src/sectors.yaml 里另有同名配置（那一层是横截面，类型不同），
+# 但两处用的是同一个数——同一个「背离」概念不该有两个阈值。
+DIV_HI = 25.0
+DIV_LO = -25.0
+DIV_LABEL = {
+    "low_e": ("盈利谷底型", "盈利在谷底，PE 被下调的盈利抬高——便宜可能来自价格，不是分母"),
+    "hi_e": ("盈利高位型", "盈利在顶部，PE 被抬高的盈利压低——便宜可能来自分母，不是价格"),
+}
+
 ZONES = {
     "opp": "机会区",
     "trap": "陷阱区",
@@ -494,7 +510,7 @@ def valuation_keys(cfg: dict) -> set:
     """
     keys = set()
     for m in (cfg.get("markets") or {}).values():
-        for field in ("valuation", "erp", "earnings"):
+        for field in ("valuation", "valuation_pb", "erp", "earnings"):
             if m.get(field):
                 keys.add(m[field])
     return keys
@@ -536,7 +552,7 @@ def liquidity_light(cfg: dict, series: Dict[str, Series], date: str) -> dict:
             "value": value,
             "loose": shown,
             "asof": asof,
-            "window": window_label([0] * n, window),
+            "window": window_span(series.get(metric["key"]) or [], window),
             # 没写 group 的项不丢：归到「未分组」显式露出，别让它静默消失
             "group": metric.get("group") or "未分组",
         })
@@ -587,6 +603,23 @@ def opportunity(cfg: dict, series: Dict[str, Series], today: dict, date: str) ->
 
         score = (today.get(mkey) or {}).get("score")
 
+        # PB 与 PE 同源同窗（G10-a 保证两者前缀一致）：只有同窗的分位才能相减，
+        # 否则「背离」是两个窗口的差，不是盈利的位置。
+        pb = pb_pct = pb_asof = None
+        pbkey = m.get("valuation_pb")
+        if pbkey and series.get(pbkey):
+            hit_b = latest_on(series[pbkey], date)
+            if hit_b:
+                pb_asof, pb = hit_b
+                bhist = [v for d, v in series[pbkey] if d <= pb_asof]
+                pb_pct = pct_rank(bhist, pb, window, base)
+        spread = (p - pb_pct) if pb_pct is not None else None
+        div = ""
+        if spread is not None and spread >= DIV_HI:
+            div = "low_e"
+        elif spread is not None and spread <= DIV_LO:
+            div = "hi_e"
+
         erp = erp_p = None
         ekey = m.get("erp")
         if ekey and series.get(ekey):
@@ -633,6 +666,11 @@ def opportunity(cfg: dict, series: Dict[str, Series], today: dict, date: str) ->
             else:
                 conds.append("盈利同比 {:.1f}%（{:.0f} 分位，中位附近）：不构成方向证据"
                              .format(earn, earn_p))
+        if div:
+            lbl, why = DIV_LABEL[div]
+            conds.append(
+                "估值背离（PE {:.0f} 分位 vs PB {:.0f} 分位，差 {:+.0f}）：{}{}".format(
+                    p, pb_pct, spread, lbl, why))
         if erp_p is not None:
             conds.append("ERP {value:+.2f}%（{p:.0f} 分位）：{txt}".format(
                 value=erp, p=erp_p,
@@ -642,6 +680,8 @@ def opportunity(cfg: dict, series: Dict[str, Series], today: dict, date: str) ->
 
         # 失效条件：写成可观测的阈值，而不是「注意风险」。
         breaks = ["估值分位回到 50 上方（价格修复完成）"]
+        if div == "hi_e":
+            breaks.append("盈利能力回归中位（现在的高 ROE 是周期的，不是结构的）")
         if erp_p is not None:
             breaks.append("ERP 分位掉到 25 以下（相对债券失去补偿）")
         if earn_p is not None and earn_p <= 40:
@@ -663,7 +703,13 @@ def opportunity(cfg: dict, series: Dict[str, Series], today: dict, date: str) ->
             "pe": pe,
             "val_pct": p,
             "val_asof": asof,
-            "val_window": window_label(hist, window),
+            "val_window": window_span(s_v, window),
+            "pb": pb,
+            "pb_pct": pb_pct,
+            "pb_asof": pb_asof,
+            "spread": spread,
+            "div": div,
+            "div_label": DIV_LABEL[div][0] if div else "",
             "erp": erp,
             "erp_pct": erp_p,
             "earn": earn,

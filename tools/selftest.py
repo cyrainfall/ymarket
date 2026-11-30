@@ -43,12 +43,15 @@ settings:
   stale_fail_days: 12
   coverage_fail_gap: 0.15
   coverage_warn_gap: 0.005
+  div_hi: 25
+  div_lo: -25
 
 markets:
   fx:
     name: 夹具市场
     expect_coverage: 1.00
     valuation: fx_val
+    valuation_pb: fx_pb
     metrics:
       - {key: fx_vix, label: VIX, raw: "cboe:VIX", w: 1.0}
 
@@ -56,6 +59,9 @@ markets:
 # 让 G9 有「库里有数据 → 交付物必须落点」的前提。
 watchlist:
   - {key: fx_val, label: 夹具估值, raw: "cboe:FXVAL"}
+  - {key: fx_pb,  label: 夹具净资产, raw: "cboe:FXPB"}
+  # 冻结为史、且不被任何市场引用：G10-c 的绿边
+  - {key: fx_old, label: 夹具旧源, raw: "cboe:FXOLD", retired: true}
   # 带 group 的流动性项：G2-g 的判据要有东西可判
   - {key: fx_nfci, label: 夹具金融条件, raw: "fred:NFCI", family: 流动性,
      group: 美元, invert: true}
@@ -116,6 +122,8 @@ def make_fixture(dst: Path) -> Path:
     for i in range(25):
         d = (day0 - dt.timedelta(days=i)).isoformat()
         conn.execute("INSERT OR REPLACE INTO obs VALUES(?,?,?)", (d, "fx_val", 10.0 + i))
+        # 反着排：最新的一天是最大值 → PB 分位 100，与 PE 的 4 差 96，必然背离
+        conn.execute("INSERT OR REPLACE INTO obs VALUES(?,?,?)", (d, "fx_pb", 34.0 - i))
     for i in range(25):
         d = (day0 - dt.timedelta(days=i)).isoformat()
         conn.execute("INSERT OR REPLACE INTO obs VALUES(?,?,?)", (d, "sec_sztest_pe", 34.0 - i))
@@ -137,14 +145,17 @@ def make_fixture(dst: Path) -> Path:
     d = dst / "deliver" / today
     d.mkdir(parents=True, exist_ok=True)
     (d / "report.md").write_text(
-        "# 夹具日报\n\n### 机会窗\n\n| 市场 | 机会窗 |\n|---|---:|\n| 夹具市场 | 55 |\n"
+        "# 夹具日报\n\n### 机会窗\n\n| 市场 | 估值分位（PE / PB） | 背离 | 机会窗 |\n"
+        "|---|---|---|---:|\n| 夹具市场 | 4 / 100 | 盈利高位型（-96） | 55 |\n"
         "\n## 六、板块机会（候选池，不进恐慌分）\n\n| 板块 | 主看 | 分位 |\n|---|---|---:|\n"
         "| 夹具板块 | PE 34.00 | 100 |\n",
         encoding="utf-8")
     (d / "dashboard.html").write_text(
         '<!DOCTYPE html><html><body>'
-        '<section id="opp"><h2>机会窗</h2><table><tbody>'
-        '<tr class="opprow r-opp" data-market="fx"><td>夹具市场</td></tr>'
+        '<section id="opp"><h2>机会窗</h2><table><thead>'
+        '<tr><th class="num">估值分位 PE/PB</th><th>背离</th></tr></thead><tbody>'
+        '<tr class="opprow r-opp" data-market="fx" data-divergence="hi_e">'
+        '<td>夹具市场</td><td>盈利高位型</td></tr>'
         '</tbody></table></section>'
         '<section id="sectors"><h2>板块机会</h2><table><tbody>'
         '<tr class="secrow" data-sector="SZTEST" data-divergence="low_e">'
@@ -330,6 +341,50 @@ def g7_old_tamper(d: Path) -> None:
     p.write_text(p.read_text(encoding="utf-8") + "手改历史\n", encoding="utf-8")
 
 
+def g10_no_mark(d: Path) -> None:
+    """背离存在但没标：读者只看到一个 PE 分位，会把「盈利在顶部」读成「价格很贵」。"""
+    p = d / "deliver" / _today(d) / "dashboard.html"
+    p.write_text(p.read_text(encoding="utf-8").replace(
+        ' data-divergence="hi_e"', ""), encoding="utf-8")
+
+
+def g10_no_pb(d: Path) -> None:
+    """PB 有数据却不出现在交付物里：背离那一列的原料被扔掉了。"""
+    p = d / "deliver" / _today(d) / "dashboard.html"
+    p.write_text(p.read_text(encoding="utf-8").replace("PE/PB", "估值分位"), encoding="utf-8")
+    q = d / "deliver" / _today(d) / "report.md"
+    q.write_text(q.read_text(encoding="utf-8").replace("PE / PB", "估值分位"), encoding="utf-8")
+
+
+def g10_pair(d: Path) -> None:
+    """只有 PE 没有 PB：单轴估值，判不出背离。"""
+    p = d / "src" / "metrics.yaml"
+    p.write_text(p.read_text(encoding="utf-8").replace("    valuation_pb: fx_pb\n", ""),
+                 encoding="utf-8")
+
+
+def g10_src(d: Path) -> None:
+    """PE 与 PB 来自不同源：相减出来的是两个口径的差，不是盈利的位置。"""
+    p = d / "src" / "metrics.yaml"
+    p.write_text(p.read_text(encoding="utf-8").replace('raw: "cboe:FXPB"',
+                                                      'raw: "fred:FXPB"'), encoding="utf-8")
+
+
+def g10_retired(d: Path) -> None:
+    """冻结的序列又被指过去：它不再抓取，指向它就是一个永远不动的旧值。"""
+    p = d / "src" / "metrics.yaml"
+    p.write_text(p.read_text(encoding="utf-8").replace(
+        "    valuation_pb: fx_pb", "    valuation_pb: fx_pb\n    earnings: fx_old"),
+        encoding="utf-8")
+
+
+def g11_reuse(d: Path) -> None:
+    """reuse 指向一条没被市场引用的序列：等于换个名字塞进别的数据。"""
+    p = d / "src" / "sectors.yaml"
+    p.write_text(p.read_text(encoding="utf-8").replace(
+        "type: 周期, by: PE}", "type: 周期, by: PE, reuse: fx_nope}"), encoding="utf-8")
+
+
 def g11_no_type(d: Path) -> None:
     """板块漏写 type：背离就没人有义务解释，页面上只是少一列提示。"""
     p = d / "src" / "sectors.yaml"
@@ -435,8 +490,23 @@ CASES: list[dict] = [
     {"name": "G9 日报缺机会窗小节", "tool": ["tools/opportunity_check.py", "--strict"],
      "mutate": g9_no_report, "exit": 1, "text": "G9-c"},
 
+    {"name": "G10 裸夹具绿", "tool": ["tools/valuation_check.py", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G10 背离没标出来", "tool": ["tools/valuation_check.py", "--strict"],
+     "mutate": g10_no_mark, "exit": 1, "text": "G10-b"},
+    {"name": "G10 PB 有数据却没出列", "tool": ["tools/valuation_check.py", "--strict"],
+     "mutate": g10_no_pb, "exit": 1, "text": "G10-b2"},
+    {"name": "G10 有 PE 没 PB", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": g10_pair, "exit": 1, "text": "G10-a"},
+    {"name": "G10 PE/PB 不同源", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": g10_src, "exit": 1, "text": "G10-a"},
+    {"name": "G10 把冻结序列又指回去", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": g10_retired, "exit": 1, "text": "G10-c"},
+
     {"name": "G11 裸夹具绿", "tool": ["tools/sector_check.py", "--strict"],
      "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G11 reuse 指向无人引用的序列", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": g11_reuse, "exit": 1, "text": "G11-a"},
     {"name": "G11 板块漏写 type", "tool": ["tools/config_check.py", "--strict"],
      "mutate": g11_no_type, "exit": 1, "text": "G11-a"},
     {"name": "G11 板块键被市场层引用", "tool": ["tools/config_check.py", "--strict"],

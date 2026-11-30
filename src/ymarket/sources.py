@@ -419,10 +419,19 @@ def fetch_fred(series_id: str, api_key: str) -> Series:
 
 
 # ------------------------------------------------------------------ 编排
+def fetch_danjuan(name: str) -> Series:
+    """`dj:CODE:kind` 里的 `CODE:kind` → 周频原始序列。kind = pe | pb。"""
+    code, _, kind = name.partition(":")
+    if kind not in ("pe", "pb") or not code:
+        raise RuntimeError(f"dj 键格式应为 dj:代码:pe|pb，收到 {name!r}")
+    return fetch_danjuan_history(code, kind)
+
+
 _FETCHERS: Dict[str, Callable[[str], Series]] = {
     "cboe": fetch_cboe,
     "em": fetch_em_kline,
     "kraken": fetch_kraken,
+    "dj": fetch_danjuan,
 }
 
 # 这些 em: 键是当日快照，不能走缓存（缓存会给一个旧日期的假当前值）
@@ -580,6 +589,9 @@ def needed_raw_keys(cfg: dict) -> List[str]:
     keys: List[str] = []
 
     def take(metric: dict) -> None:
+        # retired 的项冻结为史：不再抓取，也不再占用 mxapi 的每日调用次数。
+        if metric.get("retired"):
+            return
         if metric.get("raw"):
             keys.append(metric["raw"])
         t = metric.get("transform") or {}
@@ -714,6 +726,10 @@ def collect_sectors(cfg: dict, obs: Dict[str, Series], log=lambda *a: None,
         if not code:
             continue
         for kind in ("pe", "pb"):
+            # reuse：这条估值轴借的是市场层的序列，不用再抓一份
+            # （沪深300 / 恒生 / 标普500）。G11-a 保证 reuse 指向市场真在用的键。
+            if sec.get("reuse" if kind == "pe" else "reuse_pb"):
+                continue
             key = f"sec_{code.lower()}_{kind}"
             if len(obs.get(key) or []) < hist_min:
                 need.append((key, code, kind))

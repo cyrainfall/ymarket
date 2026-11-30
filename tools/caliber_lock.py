@@ -33,13 +33,24 @@ import paths  # noqa: E402
 
 import yaml  # noqa: E402
 
-CALIBER_SETTINGS = ("pct_window", "min_obs", "alert_score", "systemic_count")
+# 这些都是**判断**：窗口多长、告警线画在哪、背离多少算背离。
+# 少记一项，「把它从 25 改成 15」这种改动就会绕过锁——锁说自己管口径，实际没管。
+CALIBER_SETTINGS = ("pct_window", "min_obs", "alert_score", "systemic_count",
+                    "div_hi", "div_lo")
+
+
+# 锁的字段范围版本。旧锁只记「权重 + raw 源」，看不见两件事：
+#   ① 估值轴的指向（valuation/valuation_pb）——换个指数，「贵不贵」整段改写；
+#   ② 派生指标的分子分母（ERP 的 num）——把 PE 从一家换成另一家，风险溢价整段位移。
+# 这两件都是口径，所以 v2 把它们纳入；旧锁升级时只提示一次，不逐字段刷一屏 None。
+SCHEMA = 2
 
 
 def canonical() -> dict:
     cfg = yaml.safe_load(paths.METRICS.read_text(encoding="utf-8")) or {}
     st = cfg.get("settings") or {}
     out: dict = {
+        "schema": SCHEMA,
         "settings": {k: st.get(k) for k in CALIBER_SETTINGS},
         "markets": {},
         "watchlist": [],
@@ -48,6 +59,12 @@ def canonical() -> dict:
         out["markets"][mkey] = {
             "name": m.get("name", mkey),
             "expect_coverage": m.get("expect_coverage"),
+            # 估值轴的指向就是口径：换成另一个源/另一个指数，
+            # 同一天的「贵不贵」会整段改写，但分数一点不变。
+            "valuation": m.get("valuation"),
+            "valuation_pb": m.get("valuation_pb"),
+            "erp": m.get("erp"),
+            "earnings": m.get("earnings"),
             "metrics": [
                 {
                     "key": x.get("key"),
@@ -62,7 +79,17 @@ def canonical() -> dict:
             ],
         }
     for x in cfg.get("watchlist") or []:
-        out["watchlist"].append({"key": x.get("key"), "label": x.get("label"), "raw": x.get("raw")})
+        t = x.get("transform") or {}
+        # num/den 也是源：ERP 的分子从「mxapi 的 PE」换成「蛋卷的 PE」，
+        # 报告里的风险溢价会整段位移，而只比 raw 的锁看不见这件事。
+        out["watchlist"].append({
+            "key": x.get("key"),
+            "label": x.get("label"),
+            "raw": x.get("raw"),
+            "op": t.get("op", "identity"),
+            "num": t.get("num"),
+            "den": t.get("den"),
+        })
     return out
 
 
@@ -83,6 +110,9 @@ def load_lock() -> dict | None:
 def diff(old: dict, new: dict) -> list[str]:
     """把两版口径的差异说成人话。"""
     lines: list[str] = []
+    # 旧锁没有 schema 字段 = v1。字段范围变了不等于口径变了，
+    # 那部分逐条打印只会把真正的变更淹掉。
+    widened = int(old.get("schema") or 1) < SCHEMA
     a, b = old.get("settings", {}), new.get("settings", {})
     for k in sorted(set(a) | set(b)):
         if a.get(k) != b.get(k):
@@ -101,6 +131,11 @@ def diff(old: dict, new: dict) -> list[str]:
             )
         if am[mk].get("name") != bm[mk].get("name"):
             lines.append(f"  {mk}.name: {am[mk].get('name')} → {bm[mk].get('name')}")
+        for f in ("valuation", "valuation_pb", "erp", "earnings"):
+            if widened and f not in am[mk]:
+                continue          # v1 没记这个字段，不是口径变了
+            if am[mk].get(f) != bm[mk].get(f):
+                lines.append(f"  {mk}.{f}: {am[mk].get(f)} → {bm[mk].get(f)}")
         oldm = {x["key"]: x for x in am[mk].get("metrics", [])}
         newm = {x["key"]: x for x in bm[mk].get("metrics", [])}
         for k in sorted(set(newm) - set(oldm)):
@@ -123,9 +158,22 @@ def diff(old: dict, new: dict) -> list[str]:
     # 「把 10Y 从 Yahoo 换成 FRED」这种改动会被 diff 漏掉，而 hash 又对不上，
     # 结果就是 G5 红了但 approve 时看不到改了什么。
     for k in sorted(set(aw) & set(bw)):
-        for f in ("label", "raw"):
+        for f in ("label", "raw", "op", "num", "den"):
+            if widened and f not in aw[k]:
+                continue          # 同上：v1 没记 op/num/den
             if aw[k].get(f) != bw[k].get(f):
                 lines.append(f"  watchlist/{k}.{f}: {aw[k].get(f)} → {bw[k].get(f)}")
+    if widened:
+        derived = [w for w in new.get("watchlist", [])
+                   if w.get("op") not in (None, "identity")]
+        if derived:
+            lines.insert(0, "  · 锁的覆盖范围升级到 v2：新增「估值指针」与「派生指标的分子分母」，"
+                            "以下派生源的取数方式现在也被认下——")
+            for w in derived:
+                src = w.get("num") or w.get("raw")
+                extra = f" den={w.get('den')}" if w.get("den") else ""
+                lines.insert(1 + derived.index(w),
+                             f"      {w['key']}（{w.get('label')}）：{w.get('op')} ← {src}{extra}")
     return lines
 
 
@@ -171,6 +219,7 @@ def main() -> int:
         print("这次要认下的口径变更：")
         print("\n".join(changed) if changed else "  （与上一版完全一致，刷新确认时间）")
         payload = {
+            "schema": SCHEMA,
             "hash": new_hash,
             "approved_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "approved_by": getpass.getuser(),

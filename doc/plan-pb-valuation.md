@@ -6,7 +6,11 @@
 > **状态（2026-11-30 22:40）：决策 3（板块层 / 选项 S）已实施并合入**——
 > `src/sectors.yaml`、`src/ymarket/sectors.py`、`sources.collect_sectors`、
 > 看板 `#sectors`、日报第六节、闸门 G11（a/c 静态 + b/d/e 链路）、selftest 32→37 条。
-> 决策 1（估值换源）与决策 2（PB 进排序键）**未做**，仍待批，见第 6 节。
+> **决策 1（估值换源 / 选项 A）已实施，等待人认下口径**——
+> `dj:` 源、`val_*_pe/_pb` 新键、旧键 `retired` 冻结、ERP 分子同步换源、
+> `window_label`→`window_span`、闸门 G10（a/c 静态 + b 链路）、selftest 37→43 条。
+> 排序键仍只吃 PE（决策 2 未做），所以 zone 变化只来自窗口变深。
+> **卡在 `make caliber-approve`：这一步必须人跑。**
 
 ## 1. 由来与已验证的事实
 
