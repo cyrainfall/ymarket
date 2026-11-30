@@ -14,7 +14,7 @@ SHELL := /bin/bash
 
 help:
 	@echo "make readonly        静态闸门：布局 / 口径配置 / 口径锁（秒级）"
-	@echo "make chain           链路闸门：新鲜度 / 覆盖率 / 状态单调 / 交付物指纹 / 机会窗落点"
+	@echo "make chain           链路闸门：新鲜度 / 覆盖率 / 状态单调 / 交付物指纹 / 机会窗与板块落点"
 	@echo "make verify          readonly + chain（推送前必须过）"
 	@echo "make selftest        闸门回归（闸门自己也要被测）"
 	@echo "make check-ledger    纠正账本自检（记了就得说清楚）"
@@ -40,6 +40,7 @@ chain:
 	@python3 tools/state_check.py --strict
 	@python3 tools/gen_manifest.py --verify --strict
 	@python3 tools/opportunity_check.py --strict
+	@python3 tools/sector_check.py --strict
 
 check-ledger:
 	@python3 tools/corrections_ledger.py

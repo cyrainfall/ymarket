@@ -593,3 +593,189 @@ def needed_raw_keys(cfg: dict) -> List[str]:
     for metric in cfg.get("watchlist", []):
         take(metric)
     return sorted(set(keys))
+
+
+# ------------------------------------------------------------------ 板块估值（蛋卷 index_eva）
+# 为什么是这一家：它是同一天同一批指数的 pe / pb / roe / 股息率 + **原始周频历史**
+# （516 点 ≈ 10 年），无密钥、可重跑。2026-11-30 与那份「指数估值观察表」逐格对齐
+# 验证过（沪深300 13.7117 / pb 1.3623、标普500 22.4505 / pb 5.0781、上证50 12.0507）。
+#
+# 为什么不用它算好的分位：那是别人用未知窗口算的，我们既不能验、也不能重算。
+# 这里只取**原始值**，分位由 core.pct_rank 用我们自己的窗口算——和 metrics.yaml
+# 第 2 行的「只存原始值 + 算滚动分位」是同一条规矩。
+DJ_BASE = "https://danjuanfunds.com/djapi/index_eva"
+DJ_HEADERS = {"Referer": "https://danjuanfunds.com/djmodule/value-center"}
+# 历史回灌的默认触发线（正常一条 516 点）。阈值在 sectors.yaml 的 settings.hist_min：
+# 不能按「是否够 516」判——国证地产的 PE 常年为 0，有效点永远只有 399，
+# 按 516 判会让它每天重下一遍十年历史。
+DJ_HIST_MIN = 60
+
+
+def _dj_date(ts) -> Optional[str]:
+    """毫秒时间戳 → 北京时间的 YYYY-MM-DD。
+
+    源给的 `date` 只有 '11-30' 没有年份，`ts` 是 UTC 毫秒。直接 utcfromtimestamp
+    会整体偏一天（1795968000000 落在 UTC 的 11-29，实际是 11-30），
+    周末/盘前跑一次就会在库里塞进一个日期错位的点，污染分位。
+    """
+    if not ts:
+        return None
+    try:
+        return dt.datetime.utcfromtimestamp((float(ts) + 8 * 3600e3) / 1000.0).strftime("%Y-%m-%d")
+    except (ValueError, OSError):
+        return None
+
+
+def _dj_get(path: str) -> dict:
+    r = _session.get(DJ_BASE + path, headers=DJ_HEADERS, timeout=25)
+    r.raise_for_status()
+    obj = r.json()
+    if obj.get("result_code") not in (0, None):
+        raise RuntimeError(f"danjuan result_code={obj.get('result_code')} {obj.get('message')}")
+    return obj.get("data") or {}
+
+
+def fetch_danjuan_list() -> Dict[str, dict]:
+    """一次拿全部指数的当日值。返回 {代码: {name, pe, pb, roe, dy, date, pb_flag}}。"""
+    out: Dict[str, dict] = {}
+    for it in _dj_get("/dj").get("items") or []:
+        code = it.get("index_code")
+        d = _dj_date(it.get("ts"))
+        if not code or not d:
+            continue
+        out[code] = {
+            "name": it.get("name") or code,
+            "pe": _to_float(it.get("pe")),
+            "pb": _to_float(it.get("pb")),
+            "roe": _to_float(it.get("roe")),
+            "dy": _to_float(it.get("yeild")),
+            "pb_flag": bool(it.get("pb_flag")),
+            "date": d,
+        }
+    if not out:
+        raise RuntimeError("danjuan 列表为空（接口结构可能变了）")
+    return out
+
+
+_DJ_HIST = {
+    "pe": ("pe_history", "index_eva_pe_growths", "pe"),
+    "pb": ("pb_history", "index_eva_pb_growths", "pb"),
+}
+
+
+def fetch_danjuan_history(code: str, kind: str) -> Series:
+    """周频原始序列（约 516 点 / 10 年）。kind = pe | pb。"""
+    path, key, field = _DJ_HIST[kind]
+    rows = _dj_get(f"/{path}/{code}?day=all").get(key) or []
+    out: Series = []
+    for r in rows:
+        d = _dj_date(r.get("ts"))
+        v = _to_float(r.get(field))
+        if d and v is not None and v > 0:
+            out.append((d, v))
+    if not out:
+        raise RuntimeError(f"{code} 的 {kind} 历史为空")
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def collect_sectors(cfg: dict, obs: Dict[str, Series], log=lambda *a: None,
+                    cache_dir: str = CACHE_DIR) -> Tuple[Dict[str, Series], Dict[str, str], List[str]]:
+    """抓板块层的 pe/pb 历史 + 当日 roe/股息率。
+
+    返回 (要落库的序列, 状态, 提示)。一次列表调用 + 缺历史时的逐指数回灌；
+    已经攒够 516 点的指数每天只追加当日那一个点，不重复下载十年历史。
+    """
+    sectors = cfg.get("sectors") or []
+    hist_min = int((cfg.get("settings") or {}).get("hist_min", DJ_HIST_MIN))
+    status: Dict[str, str] = {}
+    notes: List[str] = []
+    series: Dict[str, Series] = {}
+
+    try:
+        listing = fetch_danjuan_list()
+        status["dj:list"] = f"ok {len(listing)} 个指数"
+    except Exception as e:  # noqa: BLE001
+        hit = cache_load("dj:list", cache_dir)
+        if hit:
+            listing, at = hit
+            status["dj:list"] = f"STALE 缓存 {at}｜{e}"
+            listing = {row[0]: {} for row in listing}   # 缓存里只有代码，没有当日值
+            notes.append(f"板块列表降级到缓存 {at}：当日 pe/pb 缺，只有历史分位")
+        else:
+            status["dj:list"] = f"FAIL {e}"
+            notes.append(f"板块层取数失败（{e}）：这一节本期为空")
+            return {}, status, notes
+
+    # 1) 哪些指数需要回灌历史（库里点数腰斩 / 从没抓过）
+    need: List[Tuple[str, str, str]] = []      # (key, code, kind)
+    for sec in sectors:
+        code = str(sec.get("code") or "").strip()
+        if not code:
+            continue
+        for kind in ("pe", "pb"):
+            key = f"sec_{code.lower()}_{kind}"
+            if len(obs.get(key) or []) < hist_min:
+                need.append((key, code, kind))
+
+    fetched: Dict[str, Series] = {}
+    if need:
+        log(f"  · 板块历史回灌 {len(need)} 条（每条约 516 周）")
+        from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+        def work(item):
+            key, code, kind = item
+            try:
+                s = fetch_danjuan_history(code, kind)
+                cache_save(f"dj:{code}:{kind}", s, cache_dir)
+                return key, s, None
+            except Exception as e:  # noqa: BLE001
+                hit = cache_load(f"dj:{code}:{kind}", cache_dir)
+                if hit:
+                    return key, hit[0], f"STALE 缓存 {hit[1]}｜{e}"
+                return key, [], str(e)
+
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for key, s, err in ex.map(work, need):
+                if s:
+                    fetched[key] = s
+                    if err:
+                        status[key] = f"STALE {err}"
+                else:
+                    status[key] = f"FAIL {err}"
+
+    # 2) 组装：历史 + 当日点
+    misses: List[str] = []
+    for sec in sectors:
+        code = str(sec.get("code") or "").strip()
+        if not code:
+            continue
+        name = sec.get("name") or code
+        cur = listing.get(code) or {}
+        today = cur.get("date")
+        for kind, field in (("pe", "pe"), ("pb", "pb")):
+            key = f"sec_{code.lower()}_{kind}"
+            s = list(fetched.get(key) or obs.get(key) or [])
+            v = cur.get(field)
+            # pe=0 是「这个指数 PE 无意义」（国证地产），不是"0 倍"。存进去会把
+            # 分位算成 0 分、把判断算成"极低估"——一个数字把结论翻个面。
+            if today and v is not None and v > 0:
+                s = [p for p in s if p[0] != today] + [(today, v)]
+                s.sort(key=lambda x: x[0])
+            if s:
+                series[key] = s
+        for kind, field in (("roe", "roe"), ("dy", "dy")):
+            v = cur.get(field)
+            if today and v is not None and v > 0:
+                series[f"sec_{code.lower()}_{kind}"] = [(today, v)]
+        if not any(k.startswith(f"sec_{code.lower()}_") for k in series):
+            misses.append(name)
+
+    if misses:
+        notes.append("板块层取不到数据：" + "、".join(misses[:8])
+                     + ("…" if len(misses) > 8 else "")
+                     + "（源可能下架了该指数，检查 sectors.yaml 的 code）")
+
+    ok = len({k.split("_")[1] for k in series})
+    status.setdefault("dj:hist", f"ok {ok} 个板块有序列")
+    return series, status, notes

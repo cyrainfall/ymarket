@@ -556,6 +556,82 @@ def _opp_section(cfg: dict, opp: dict) -> str:
 估值窗口只有约 95 个月度点，比日频分位的 756 日短，两者不要混着比。</div></section>"""
 
 
+def _sector_section(built: dict | None) -> str:
+    """板块机会：42 个指数的横截面，按主看指标的分位排序。
+
+    为什么必须每行写「主看 PE 还是 PB」：同一个指数，PE 分位与 PB 分位能差
+    60 个点（基本面60 PE 36 / PB 1.6；中证银行 PE 98.6 / PB 61.7）。不声明主看
+    哪个，读者只能自己猜，而有猜的那功夫他自己就能查——这一节就没有存在价值。
+    """
+    if not built or not built.get("rows"):
+        return ""
+
+    rows = built["rows"]
+    if not rows:
+        return ""
+    top = rows[0]
+    head = (
+        f'<div class="opphead wait"><b>{html.escape(built["summary"])}</b><br>'
+        f'最便宜的是 <b>{html.escape(top["name"])}</b>：'
+        f'{html.escape(top["by"])} 分位 <b>{top["pct"]:.0f}</b>'
+        f'（{html.escape(top["tier"])}），ROE '
+        + ("—" if top["roe"] is None else f'{top["roe"]*100:.1f}%')
+        + f'、股息率 ' + ("—" if top["dy"] is None else f'{top["dy"]*100:.2f}%')
+        + f'。窗口 {html.escape(built["window_label"])}。</div>'
+    )
+
+    body = []
+    for r in rows:
+        div_cell = html.escape(r["div_label"])
+        if r["div_key"]:
+            dcol = "var(--warn)"
+            div_cell = (f'<span style="color:{dcol};font-weight:600">'
+                        f'{html.escape(r["div_label"])}</span>'
+                        f'<span class="mini">{r["spread"]:+.0f}</span>')
+        roe_txt = "—" if r["roe"] is None else f'{r["roe"]*100:.1f}%'
+        dy_txt = "—" if r["dy"] is None else f'{r["dy"]*100:.2f}%'
+        unit = "" if r["by"] == "PB" else "倍"
+        body.append(
+            f'<tr class="secrow" data-sector="{html.escape(r["code"])}"'
+            f' data-divergence="{html.escape(r["div_key"])}">'
+            f'<td>{html.escape(r["name"])}</td>'
+            f'<td class="mini">{html.escape(r["market"])}</td>'
+            f'<td class="mini">{html.escape(r["type"])}</td>'
+            f'<td class="num">{html.escape(r["by"])} {r["value"]:,.2f}{unit}</td>'
+            f'<td class="num"><span class="tag" style="background:{r["tier_bg"]};'
+            f'color:{r["tier_fg"]};font-weight:600">{r["pct"]:.0f}</span></td>'
+            f'<td><span class="tag" style="background:{r["tier_bg"]};'
+            f'color:{r["tier_fg"]}">{html.escape(r["tier"])}</span></td>'
+            f'<td class="num">{roe_txt}</td>'
+            f'<td class="num">{dy_txt}</td>'
+            f'<td>{div_cell}</td>'
+            f'<td class="num mini">{html.escape(r["asof"])}</td></tr>'
+        )
+
+    return (
+        f'<section id="sectors"><h2>板块机会 <small>'
+        f'{len(rows)} 个板块的横截面；不是选股信号</small></h2>'
+        f'{head}'
+        f'<table><thead><tr><th>板块</th><th>市场</th><th>类型</th>'
+        f'<th class="num">主看</th><th class="num">分位</th><th>档</th>'
+        f'<th class="num">ROE</th><th class="num">股息率</th><th>背离</th>'
+        f'<th class="num">数据日</th></tr></thead>'
+        f'<tbody>{"".join(body)}</tbody></table>'
+        f'<div class="cap"><b>为什么每个板块前面写着 PE 或 PB：</b>'
+        f'同一个指数，PE 分位和 PB 分位能差 60 个点——中证煤炭两者一致（都贵），'
+        f'基本面60 是 PE 36 / PB 1.6（背离）。用一把尺子量全部，煤炭和券商都会判错方向。'
+        f'<br><b>「背离」= PE 分位 − PB 分位。它等于盈利相对净资产的位置</b>'
+        f'（PE = PB / ROE）：差值为正说明 ROE 在历史低位，价格没怎么跌，是分母掉下去了。'
+        f'这一条不带方向——<b>周期</b>行业在底部就是这样（该看），'
+        f'<b>成长</b>行业这样是价值陷阱的形状（该防），靠「类型」列区分。'
+        f'<br><b>这是候选池，不是结论：</b>分位只说明价格相对它自己的历史，'
+        f'不说明盈利会不会回来。<b>板块分位不进恐慌分，也不进上面的机会窗排序键</b>'
+        f'——那是市场层（5 个）的尺度，这里是横截面（{len(rows)} 个），混起来等于'
+        f'用一个 42 选 1 的数字去改 5 选 1 的结论。窗口 {html.escape(built["window_label"])}'
+        f'（周频），与上面日频的 756 日窗口不是一回事。</div></section>'
+    )
+
+
 def build_dashboard(
     cfg: dict,
     series: Dict[str, list],
@@ -564,6 +640,7 @@ def build_dashboard(
     status: Dict[str, str],
     notes: List[str],
     score_history: Dict[str, list],
+    sectors: dict | None = None,
 ) -> str:
     st = cfg["settings"]
     today = scored.get(date) or {}
@@ -670,6 +747,9 @@ def build_dashboard(
 
     # ---- 机会窗（把象限上的位置翻译成「谁排第一、凭什么、什么时候失效」）
     opp_sec = _opp_section(cfg, opp)
+
+    # ---- 板块机会（横截面；不进上面任何分数）
+    sec_sec = _sector_section(sectors)
 
     # ---- 流动性（方向与恐慌相反，单独成节并统一成「宽松分位」）
     # 美元 / 中国 两组分开列：量纲、频率、传导链条都不同，并排放会被读成
@@ -815,6 +895,7 @@ NFCI 低位=宽松、剪刀差收窄=钱在活化，这两项做了翻转；RRP 
 {heat}
 {quad_sec}
 {opp_sec}
+{sec_sec}
 {liq_sec}
 {watch}
 {status_html}

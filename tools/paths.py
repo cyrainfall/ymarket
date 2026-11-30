@@ -35,6 +35,7 @@ CALIBER_LOCK = DOC / "caliber.lock"   # 口径锁：人跑 make caliber-approve 
 
 # ── 具体文件 ──────────────────────────────────────────
 METRICS = SRC / "metrics.yaml"
+SECTORS = SRC / "sectors.yaml"   # 板块候选池：只展示，不进任何分数
 DAILY = SRC / "daily.py"
 PKG = SRC / "ymarket"
 

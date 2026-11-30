@@ -31,11 +31,13 @@ ROOT = Path(__file__).resolve().parent.parent
 # 数据库的完整性由 G3（新鲜度）和 G6（状态单调性）两条闸门盯着。
 MANIFEST_INPUTS = [
     "src/metrics.yaml",
+    "src/sectors.yaml",
     "src/daily.py",
     "src/ymarket/core.py",
     "src/ymarket/report.py",
     "src/ymarket/dashboard.py",
     "src/ymarket/sources.py",
+    "src/ymarket/sectors.py",
 ]
 
 
@@ -98,12 +100,16 @@ def main() -> int:
     args = ap.parse_args()
 
     paths = bootstrap()
-    from ymarket import core, dashboard, report, sources  # noqa: PLC0415
+    from ymarket import core, dashboard, report, sectors, sources  # noqa: PLC0415
 
     log = (lambda *a: None) if args.quiet else print
 
     paths.ensure_runtime_dirs()
     cfg = core.load_config(str(paths.METRICS))
+    # 板块层是独立配置：它不进恐慌分、不进机会窗排序键，所以不该和口径锁
+    # 绑在同一个文件里（加一个候选板块不该需要人签字）。
+    sec_cfg = (core.load_config(str(paths.SECTORS))
+               if paths.SECTORS.is_file() else {})
     conn = core.connect(str(paths.DB))
     obs = core.load_obs(conn)
 
@@ -142,6 +148,19 @@ def main() -> int:
         conn.commit()
         obs = core.load_obs(conn)
 
+        # 板块层：一次列表调用拿到当日 pe/pb/roe/股息率，缺 10 年历史的才逐指数回灌。
+        # 单独一遍是因为它不在 metrics.yaml 的 watchlist 里——不进 needed_raw_keys，
+        # 也就不会被 collect() 顺带抓。
+        log("→ 板块")
+        sec_series, sec_status, sec_notes = sources.collect_sectors(
+            sec_cfg, obs, log=log, cache_dir=str(paths.CACHE))
+        for key, s in sec_series.items():
+            core.upsert_series(conn, key, s)
+        conn.commit()
+        status.update(sec_status)
+        notes.extend(sec_notes)
+        obs = core.load_obs(conn)
+
         try:
             snapshot = paths.RAW / f"{dt.date.today().isoformat()}.json"
             snapshot.write_text(
@@ -170,11 +189,18 @@ def main() -> int:
     # 的错，靠手测最容易漏。obs 已经 upsert 过今年的新值，合并不会让旧值盖掉新值。
     render_series = {**series, **obs}
 
+    built_sectors = (sectors.build_sectors(sec_cfg, cfg["settings"], render_series, date)
+                     if sec_cfg else None)
+    if built_sectors and built_sectors["missing"]:
+        notes.append("板块层缺序列：" + "、".join(built_sectors["missing"][:6]))
+
     log("→ 渲染")
-    md = report.build_report(cfg, meta, render_series, scored, date, status, notes, history)
-    digest = report.build_digest(cfg, render_series, scored, date, status, history)
+    md = report.build_report(cfg, meta, render_series, scored, date, status, notes, history,
+                            sectors=built_sectors)
+    digest = report.build_digest(cfg, render_series, scored, date, status, history,
+                                 sectors=built_sectors)
     page = dashboard.build_dashboard(
-        cfg, render_series, scored, date, status, notes, history)
+        cfg, render_series, scored, date, status, notes, history, sectors=built_sectors)
 
     out = paths.deliver_dir(date)
     out.mkdir(parents=True, exist_ok=True)

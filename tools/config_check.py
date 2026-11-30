@@ -10,6 +10,8 @@
   G2-e raw 前缀必须是已接的源（拼错前缀 → 永远 FAIL，却没人看采集日志）
   G2-f 每个市场必须声明 expect_coverage（G4 的判据依赖它）
   G2-g 流动性项必须声明 group（漏了就静默掉出一栏，页面上看不出来）
+  G11-a 板块项必须声明 type / by / market（漏了就静默掉出表，页面上看不出来）
+  G11-c 板块层不许被市场层引用（两个尺度混用，等于改口径而没人签字）
 
 为什么这些必须机械判：权重和是 0.95 时程序不会报错，分数只是"看起来还行"。
 
@@ -158,6 +160,83 @@ def check() -> list[str]:
                     f"会生成一个看着一样、其实是新的分组"
                 )
 
+    errs.extend(_check_sectors(cfg))
+    return errs
+
+
+def _check_sectors(cfg: dict) -> list[str]:
+    """G11-a / G11-c：板块层是独立的展示配置，不是口径。
+
+    它和 metrics.yaml 的 markets 段落必须**互相不引用**：
+    板块分位一旦被某个市场当作 valuation/erp/earnings，那就是把 42 选 1 的
+    横截面结论灌进 5 选 1 的市场判定——口径变了，但没人跑 caliber-approve。
+    """
+    if not paths.SECTORS.is_file():
+        return [f"✗ G11-a 板块配置缺失：{paths.SECTORS} 不存在 —— "
+                f"从 git 恢复；没有它仪表盘的「板块机会」整节会静默消失"]
+
+    sec = yaml.safe_load(paths.SECTORS.read_text(encoding="utf-8")) or {}
+    settings = sec.get("settings") or {}
+    hints = settings.get("type_hints") or {}
+    rows = sec.get("sectors") or []
+    errs: list[str] = []
+    if not rows:
+        return ["✗ G11-a sectors.yaml 的 sectors 是空的 —— 板块层没有可展示的东西"]
+
+    # tiers 是三档之外的第四档来源：写坏了会让整列档位静默错位
+    tiers = settings.get("tiers") or []
+    edges = [float(t[0]) for t in tiers if isinstance(t, (list, tuple)) and len(t) >= 2]
+    if len(edges) != len(tiers) or not edges or edges != sorted(edges) or edges[-1] <= 100:
+        errs.append("✗ G11-a settings.tiers 必须是递增的 [阈值, 档名] 列表且最后一档 > 100 —— "
+                    "否则每一行的档位都会静默错位一档")
+
+    seen: dict[str, str] = {}
+    for row in rows:
+        code = str(row.get("code") or "").strip()
+        name = str(row.get("name") or "").strip() or code
+        if not code:
+            errs.append("✗ G11-a sectors.yaml 有板块没写 code")
+            continue
+        if code in seen:
+            errs.append(f"✗ G11-a 板块 code 重复：{code} 同时是 {seen[code]} 和 {name} —— "
+                        f"两条序列会互相覆盖，后一个静默赢")
+        else:
+            seen[code] = name
+
+        t = str(row.get("type") or "").strip()
+        if not t:
+            errs.append(f"✗ G11-a 板块 {name}（{code}）没写 type —— "
+                        f"type 决定「PE−PB 背离」怎么读：周期是底部特征，成长是价值陷阱。"
+                        f"少了它，那一列就没人有义务解释")
+        elif t not in hints:
+            errs.append(f"✗ G11-a 板块 {name}（{code}）的 type={t!r} 不在 "
+                        f"settings.type_hints 里（{', '.join(sorted(hints)) or '空'}）—— "
+                        f"背离提示会静默退化成一句泛泛的话")
+
+        by = str(row.get("by") or "").strip().upper()
+        if by not in ("PE", "PB"):
+            errs.append(f"✗ G11-a 板块 {name}（{code}）的 by={row.get('by')!r} 必须是 PE 或 PB —— "
+                        f"它就是「这块用哪把尺子量」的唯一声明")
+
+        if not str(row.get("market") or "").strip():
+            errs.append(f"✗ G11-a 板块 {name}（{code}）没写 market —— 表里会空一列")
+
+    # G11-c 板块层被市场层引用
+    bad = []
+    for mkey, m in (cfg.get("markets") or {}).items():
+        for field in ("valuation", "erp", "earnings"):
+            v = str(m.get(field) or "")
+            if v.startswith("sec_"):
+                bad.append(f"{mkey}.{field}={v}")
+        for mt in m.get("metrics") or []:
+            if str(mt.get("key") or "").startswith("sec_"):
+                bad.append(f"{mkey}.metrics/{mt.get('key')}")
+    if bad:
+        errs.append(
+            "✗ G11-c 板块层的键被市场层引用了：" + "、".join(bad)
+            + " —— 板块是横截面（42 选 1），市场是单尺度（5 选 1），"
+              "混用等于用一个横截面结论改口径，而 caliber-approve 不会因此触发"
+        )
     return errs
 
 

@@ -6,6 +6,7 @@ from typing import Dict, List, Optional
 
 from .core import (BANDS, asof_by_market, band_of, contagion, latest_on, liquidity_light,
                    opportunity, pct_rank, sync_ratio, valuation_keys, window_label)
+from .sectors import report_rows
 
 BAND_ICON = {
     "平静": "🟢",
@@ -61,6 +62,7 @@ def build_report(
     status: Dict[str, str],
     notes: List[str],
     score_history: Dict[str, list],
+    sectors: Optional[dict] = None,
 ) -> str:
     st = cfg["settings"]
     today = scored.get(date) or {}
@@ -316,8 +318,54 @@ def build_report(
         )
         L.append("")
 
+    # ---- 板块机会：市场层之外的第二个尺度
+    if sectors and sectors.get("rows"):
+        sr = report_rows(sectors)
+        L.append("## 六、板块机会（候选池，不进恐慌分）")
+        L.append("")
+        L.append(f"> {sectors['summary']}。窗口 {sectors['window_label']}（周频原始序列，"
+                 f"分位由我们自己算，没用上游算好的）。")
+        L.append("")
+        L.append("| 板块 | 市场 | 类型 | 主看 | 分位 | 档 | ROE | 股息率 | 背离 | 数据日 |")
+        L.append("|---|---|---|---|---:|---|---:|---:|---|---|")
+        for r in sr:
+            roe = "—" if r["roe"] is None else f'{r["roe"]*100:.1f}%'
+            dy = "—" if r["dy"] is None else f'{r["dy"]*100:.2f}%'
+            div = r["div_label"]
+            if r["div_key"]:
+                div += f'（{r["spread"]:+.0f}）'
+            L.append(
+                f'| {r["name"]} | {r["market"]} | {r["type"]} | {r["by"]} {r["value"]:,.2f} | '
+                f'{r["pct"]:.0f} | {r["tier"]} | {roe} | {dy} | {div} | {r["asof"]} |'
+            )
+        L.append("")
+        L.append(
+            "> **每个板块前面写着 PE 或 PB，是因为一把尺子量不了全部。**"
+            "同一个指数，PE 分位与 PB 分位能差 60 个点：中证煤炭两者一致（都贵），"
+            "基本面60 是 PE 36 / PB 1.6（背离）。PE 无意义的（如国证地产 pe=0）"
+            "和红利/价值类一律看 PB——后者的定价核心本来就是「净资产折价 + 现金回报」。"
+        )
+        L.append("")
+        L.append(
+            f"> **「背离」= PE 分位 − PB 分位，它等于盈利相对净资产的位置**"
+            f"（PE = PB / ROE）。差值为正说明 ROE 在历史低位：价格没怎么跌，"
+            f"是分母掉下去了。这一条**不带方向**——周期行业在底部就是这样（该看），"
+            f"成长行业这样是价值陷阱的形状（该防），所以每行必须写清「类型」。"
+            f"差值绝对值 ≥{sectors['div_hi']:.0f} 才标出来。"
+        )
+        L.append("")
+        L.append(
+            "> **这是候选池，不是结论。** 分位只说明价格相对它自己的历史，"
+            "不说明盈利会不会回来。板块分位**不进**恐慌分，也**不进**上节的机会窗排序键："
+            "那是市场层（5 个）的尺度，这里是横截面（42 个），"
+            "混起来等于用一个 42 选 1 的数字去改 5 选 1 的结论。"
+            f"表里只列了最便宜的 {sectors['report_limit']} 行 + 全部背离行，"
+            "完整清单在仪表盘的「板块机会」一节。"
+        )
+        L.append("")
+
     if watch:
-        L.append("## 六、跨资产观察（不并入恐慌分）")
+        L.append("## 七、跨资产观察（不并入恐慌分）")
         L.append("")
         L.append("| 指标 | 最新 | 较上期 | 分位 | 窗口 | 数据日 |")
         L.append("|---|---:|---:|---:|---|---|")
@@ -335,7 +383,7 @@ def build_report(
         L.append("")
 
     # ---------------------------------------------------------------- 五
-    L.append("## 七、指标明细")
+    L.append("## 八、指标明细")
     L.append("")
     for mkey in order:
         v = today.get(mkey) or {}
@@ -356,7 +404,7 @@ def build_report(
         L.append("")
 
     # ---------------------------------------------------------------- 六
-    L.append("## 八、数据源状态")
+    L.append("## 九、数据源状态")
     L.append("")
     L.append("| 源 | 状态 |")
     L.append("|---|---|")
@@ -393,6 +441,7 @@ def build_digest(
     date: str,
     status: Dict[str, str],
     score_history: Dict[str, list],
+    sectors: Optional[dict] = None,
 ) -> str:
     """聊天里推的紧凑版。控制在 25 行内。"""
     st = cfg["settings"]
@@ -461,6 +510,21 @@ def build_digest(
     if vals:
         L.append("")
         L.append("估值：" + " · ".join(vals) + "  ← 越高越贵")
+
+    # 板块单独一行：它是横截面（42 选 1），与市场层（5 选 1）不是一个尺度，
+    # 塞进「估值」那一串会被读成同一把尺子。
+    if sectors and sectors.get("rows"):
+        sr = sectors["rows"]
+        cheap = sectors["cheap"]
+        if cheap:
+            body = " · ".join(f'{r["name"]} {r["by"]} {r["pct"]:.0f}' for r in cheap[:4])
+        else:
+            body = f'最低 {sr[0]["name"]} {sr[0]["by"]} {sr[0]["pct"]:.0f}'
+        extra = ""
+        if sectors["low_e"]:
+            extra = "｜背离：" + "、".join(r["name"] for r in sectors["low_e"][:3])
+        L.append("")
+        L.append(f"板块：低估 {len(cheap)}/{len(sr)}（{body}）{extra}  ← 候选池，非信号")
 
     opp = opportunity(cfg, series, today, date)
     if opp["rows"]:

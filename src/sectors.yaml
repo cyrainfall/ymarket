@@ -1,0 +1,106 @@
+# sectors.yaml —— 板块候选池（只展示，不进任何分数）
+#
+# 为什么单独一个文件、不塞进 metrics.yaml：
+#   metrics.yaml 的 markets 段落是**口径**（权重/窗口/阈值），受 doc/caliber.lock
+#   保护、改一次要人跑 make caliber-approve。板块层不参与恐慌分、不参与机会窗
+#   排序键，它只是「同一个市场里，哪一块便宜」的横向扫描。把两件事放一个文件，
+#   往候选池里加一行都要人签字，最后一定没人加。
+#
+# 它判不了什么：
+#   分位只说明「价格相对它自己的历史」，不说明盈利会不会回来。
+#   这里是候选池 + 待核实的疑点，不是买卖信号；这条也写进了报告正文。
+#
+# ── 三个必须声明的字段（漏了就静默掉出表，页面上看不出来 → G11-a 拦）
+#   code   指数代码（源：danjuanfunds index_eva/dj，无密钥）
+#   type   周期 / 成长 / 消费 / 红利 / 金融 —— **决定 PE−PB 背离怎么读**
+#          同一个「PE 高分位 + PB 低分位」，周期是底部特征，成长是价值陷阱。
+#          少了 type，这个数字就没有解释义务，读者只能自己猜。
+#   by     PE / PB —— 主看哪个指标
+#
+# ── 为什么必须选主看指标
+#   同一个指数，PE 分位和 PB 分位可以差 60 个百分点：
+#     中证煤炭 PE 82 / PB 94（一致，都贵）
+#     证券公司 PE 1.5 / PB 3.1（一致，都便宜）
+#     基本面60 PE 36 / PB 1.6（背离 → 盈利在谷底）
+#     中证银行 PE 98.6 / PB 61.7（背离 → 盈利在谷底）
+#   用一把尺子量全部，煤炭和券商都会判错方向。
+#
+#   by 的取法：PE 无意义（pe=0，或源里 pb_flag=true）的用 PB；
+#   红利/价值/低波类用 PB —— 这类资产的 PE 会被分红政策与一次性收益扰动，
+#   而它的定价核心本来就是「净资产折价 + 现金回报」，PB 是更贴的尺子。
+#   源里的 pb_flag 只作交叉核对，不作为判据：口径写在我们的配置里，
+#   不能因为上游改了一个布尔值就整张表换了读法。
+
+settings:
+  # 四档阈值沿用估值那张图的切法，但**不抄它的分位**：分位由我们自己用
+  # 516 周原始序列算（见 sources.fetch_danjuan_history）。
+  tiers: [[20, "低估"], [50, "合理偏低"], [80, "合理偏高"], [101, "高估"]]
+  # PE 分位 − PB 分位 的绝对值到这个数，就必须交代背离，否则 G11-d 红。
+  div_hi: 25
+  div_lo: -25
+  # 一条序列最后一个点比报告日早这么多天，就不算「当前值」、不参与背离。
+  # 国证地产 PE 常年为 0，丢完零之后就只剩 2024-09 的最后一个正 PE——
+  # 拿它和 2026 的 PB 分位相减会得到一个 +86 的假背离。
+  stale_days: 21
+  # 历史回灌的触发线：序列点数少于这个才重下十年。
+  # 不能按「够不够 516」判——国证地产的 PE 常年为 0，有效点永远只有 399，
+  # 按 516 判会让它每天重下一遍十年历史。历史是静态的，回灌只在基本没抓成时做；
+  # 要强制重灌就删库里对应的 sec_* 序列。
+  hist_min: 60
+  # 报告与看板里列多少行（看板全列，报告只列便宜的头部）
+  report_limit: 10
+  # type 决定背离怎么读。写成配置而不是代码里的 if/else：
+  # 加一个类型不用改渲染，也就不会有人为了省事把新类型塞进「成长」。
+  type_hints:
+    周期: "盈利在谷底是周期底部的正常形状；这里要判的是价格对不对，不是盈不盈利"
+    成长: "盈利在下台阶而估值没跌，是价值陷阱的典型形状——先确认杀的是估值还是盈利"
+    消费: "同成长：先分清是杀估值还是杀盈利，消费的盈利拐点通常比价格慢两个季度"
+    红利: "分红还在但盈利在退——核实股息是不是靠一次性收益撑着的"
+    金融: "息差与资产质量压制 ROE；PB 低不等于安全，要看拨备和不良"
+
+# ── 行业（24）──────────────────────────────────────────────
+sectors:
+  - {code: CSIH11136, name: 中国互联,   market: 中概, type: 成长, by: PE}
+  - {code: CSIH30533, name: 中概互联50, market: 中概, type: 成长, by: PE}
+  - {code: HKHSTECH,  name: 恒生科技,   market: 港股, type: 成长, by: PE}
+  - {code: SZ399975,  name: 证券公司,   market: A股,  type: 金融, by: PB}
+  - {code: SZ399393,  name: 国证地产,   market: A股,  type: 周期, by: PB}
+  - {code: CSI931087, name: 科技龙头,   market: A股,  type: 成长, by: PE}
+  - {code: SZ399610,  name: TMT50,      market: A股,  type: 成长, by: PE}
+  - {code: SZ399989,  name: 中证医疗,   market: A股,  type: 成长, by: PE}
+  - {code: SH000991,  name: 全指医药,   market: A股,  type: 成长, by: PE}
+  - {code: SH000993,  name: 全指信息,   market: A股,  type: 成长, by: PE}
+  - {code: CSI931079, name: 5G通讯,     market: A股,  type: 成长, by: PE}
+  - {code: SH000978,  name: 医药100,    market: A股,  type: 成长, by: PE}
+  - {code: SZ399812,  name: 养老产业,   market: A股,  type: 成长, by: PE}
+  - {code: SZ399417,  name: 新能源车,   market: A股,  type: 周期, by: PB}
+  - {code: SZ399396,  name: 国证食品,   market: A股,  type: 消费, by: PE}
+  - {code: CSI930652, name: 中证电子,   market: A股,  type: 成长, by: PE}
+  - {code: SZ399997,  name: 中证白酒,   market: A股,  type: 消费, by: PE}
+  - {code: SH000989,  name: 全指可选,   market: A股,  type: 消费, by: PE}
+  - {code: SZ399967,  name: 中证军工,   market: A股,  type: 周期, by: PB}
+  - {code: SH000827,  name: 中证环保,   market: A股,  type: 周期, by: PE}
+  - {code: SH000932,  name: 主要消费,   market: A股,  type: 消费, by: PE}
+  - {code: SZ399971,  name: 中证传媒,   market: A股,  type: 成长, by: PE}
+  - {code: SZ399986,  name: 中证银行,   market: A股,  type: 金融, by: PB}
+  - {code: SZ399998,  name: 中证煤炭,   market: A股,  type: 周期, by: PB}
+
+# ── 策略 / 红利 / 价值（18，主看 PB）──────────────────────────
+  - {code: HKHSSCNE,  name: 新经济,     market: 港股, type: 成长, by: PE}
+  - {code: CSIH30094, name: 消费红利,   market: A股,  type: 消费, by: PB}
+  - {code: SZ399701,  name: 基本面60,   market: A股,  type: 红利, by: PB}
+  - {code: SZ399324,  name: 深证红利,   market: A股,  type: 红利, by: PB}
+  - {code: SPCQVCP,   name: 标普质量,   market: 美股, type: 红利, by: PB}
+  - {code: SZ399702,  name: 基本面120,  market: A股,  type: 红利, by: PB}
+  - {code: CSI930782, name: 500低波,    market: A股,  type: 红利, by: PB}
+  - {code: CSI931142, name: 东证竞争,   market: A股,  type: 红利, by: PB}
+  - {code: CSI931157, name: 红利成长LV, market: A股,  type: 红利, by: PB}
+  - {code: SPACEVCP,  name: 标普价值,   market: 美股, type: 红利, by: PB}
+  - {code: CSIH30269, name: 红利低波,   market: A股,  type: 红利, by: PB}
+  - {code: SH000925,  name: 基本面50,   market: A股,  type: 红利, by: PB}
+  - {code: SH000922,  name: 中证红利,   market: A股,  type: 红利, by: PB}
+  - {code: SH000919,  name: 300价值,    market: A股,  type: 红利, by: PB}
+  - {code: SZ399550,  name: 央视50,     market: A股,  type: 红利, by: PB}
+  - {code: CSI930740, name: 300红利LV,  market: A股,  type: 红利, by: PB}
+  - {code: SH000015,  name: 上证红利,   market: A股,  type: 红利, by: PB}
+  - {code: CSPSADRP,  name: 标普红利,   market: 美股, type: 红利, by: PB}

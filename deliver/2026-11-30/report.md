@@ -19,7 +19,7 @@
 | 市场 | 维度分位 |
 |---|---|
 | 美股 | VIX **92** · VVIX 81 · SKEW 51 · VIX/VIX3M **92** · 10Y已实现波动率 59 · 标普回撤60日 **93** · 标普20日波动率 **97** |
-| A股 | 跌停及近跌停 — · 下跌家数占比 — · 上证20日波动率 **87** · 上证回撤60日 **87** |
+| A股 | 上证20日波动率 **87** · 上证回撤60日 **87** |
 | 港股 | 恒指20日波动率 79 · 恒指回撤60日 81 |
 | 日股 | 日经20日波动率 **94** · 日经回撤60日 **97** |
 | 加密 | 恐慌贪婪(反向) 83 · BTC20日波动率 73 |
@@ -82,7 +82,44 @@
 
 > **两组不能加总。** 美元侧是融资条件与美联储资产负债表（周度、全球风险资产的分母），中国侧是货币信用与景气（月度、约滞后一个月）。两边的「偏紧」不是同一件事：一个说全球美元融资的边际，一个说人民币信用能不能变成盈利。「共 N 项」只是计数，不是打分。
 
-## 六、跨资产观察（不并入恐慌分）
+## 六、板块机会（候选池，不进恐慌分）
+
+> 共 42 个板块，低估 17 个（盈利谷底型 12、盈利高位型 5）。窗口 10年/6年/8年（周频原始序列，分位由我们自己算，没用上游算好的）。
+
+| 板块 | 市场 | 类型 | 主看 | 分位 | 档 | ROE | 股息率 | 背离 | 数据日 |
+|---|---|---|---|---:|---|---:|---:|---|---|
+| 中国互联 | 中概 | 成长 | PE 14.35 | 0 | 低估 | 11.7% | 1.37% | 口径一致 | 2026-11-27 |
+| 中概互联50 | 中概 | 成长 | PE 13.04 | 0 | 低估 | 12.8% | 1.29% | 口径一致 | 2026-11-30 |
+| 新经济 | 港股 | 成长 | PE 17.66 | 1 | 低估 | 12.0% | 1.28% | 口径一致 | 2026-11-27 |
+| 基本面60 | A股 | 红利 | PB 1.74 | 2 | 低估 | 9.2% | 3.09% | 盈利谷底型（+33） | 2026-11-30 |
+| 恒生科技 | 港股 | 成长 | PE 17.01 | 2 | 低估 | 11.0% | 1.25% | 口径一致 | 2026-11-30 |
+| 证券公司 | A股 | 金融 | PB 1.14 | 3 | 低估 | 9.4% | 2.38% | 口径一致 | 2026-11-30 |
+| 消费红利 | A股 | 消费 | PB 3.70 | 6 | 低估 | 16.7% | 4.11% | 口径一致 | 2026-11-30 |
+| 国证地产 | A股 | 周期 | PB 0.71 | 8 | 低估 | — | 1.33% | — | 2026-11-30 |
+| 科技龙头 | A股 | 成长 | PE 30.66 | 9 | 低估 | 17.3% | 0.77% | 盈利高位型（-40） | 2026-11-30 |
+| TMT50 | A股 | 成长 | PE 26.59 | 9 | 低估 | 15.6% | 1.02% | 盈利高位型（-47） | 2026-11-30 |
+| 基本面120 | A股 | 红利 | PB 1.84 | 12 | 低估 | 9.0% | 2.64% | 盈利谷底型（+32） | 2026-11-30 |
+| 全指信息 | A股 | 成长 | PE 40.41 | 16 | 低估 | 12.3% | 0.74% | 盈利高位型（-69） | 2026-11-30 |
+| 5G通讯 | A股 | 成长 | PE 26.89 | 17 | 低估 | 16.2% | 0.92% | 盈利高位型（-46） | 2026-11-30 |
+| 中证电子 | A股 | 成长 | PE 38.15 | 27 | 合理偏低 | 13.2% | 0.75% | 盈利高位型（-54） | 2026-11-30 |
+| 中证环保 | A股 | 周期 | PE 25.61 | 38 | 合理偏低 | 8.1% | 2.19% | 盈利谷底型（+30） | 2026-11-30 |
+| 主要消费 | A股 | 消费 | PE 27.37 | 39 | 合理偏低 | 13.1% | 3.64% | 盈利谷底型（+34） | 2026-11-30 |
+| 央视50 | A股 | 红利 | PB 1.08 | 44 | 合理偏低 | 9.7% | 3.97% | 盈利谷底型（+49） | 2026-11-30 |
+| 中证传媒 | A股 | 成长 | PE 34.45 | 48 | 合理偏低 | 6.2% | 1.91% | 盈利谷底型（+28） | 2026-11-30 |
+| 基本面50 | A股 | 红利 | PB 1.02 | 48 | 合理偏低 | 9.9% | 4.06% | 盈利谷底型（+38） | 2026-11-30 |
+| 300价值 | A股 | 红利 | PB 0.95 | 59 | 合理偏高 | 9.6% | 4.16% | 盈利谷底型（+31） | 2026-11-30 |
+| 中证红利 | A股 | 红利 | PB 0.90 | 62 | 合理偏高 | 9.7% | 4.44% | 盈利谷底型（+25） | 2026-11-30 |
+| 中证银行 | A股 | 金融 | PB 0.75 | 64 | 合理偏高 | 9.5% | 4.50% | 盈利谷底型（+35） | 2026-11-30 |
+| 300红利LV | A股 | 红利 | PB 0.94 | 66 | 合理偏高 | 9.4% | 4.18% | 盈利谷底型（+30） | 2026-11-30 |
+| 上证红利 | A股 | 红利 | PB 0.92 | 71 | 合理偏高 | 9.8% | 4.36% | 盈利谷底型（+28） | 2026-11-30 |
+
+> **每个板块前面写着 PE 或 PB，是因为一把尺子量不了全部。**同一个指数，PE 分位与 PB 分位能差 60 个点：中证煤炭两者一致（都贵），基本面60 是 PE 36 / PB 1.6（背离）。PE 无意义的（如国证地产 pe=0）和红利/价值类一律看 PB——后者的定价核心本来就是「净资产折价 + 现金回报」。
+
+> **「背离」= PE 分位 − PB 分位，它等于盈利相对净资产的位置**（PE = PB / ROE）。差值为正说明 ROE 在历史低位：价格没怎么跌，是分母掉下去了。这一条**不带方向**——周期行业在底部就是这样（该看），成长行业这样是价值陷阱的形状（该防），所以每行必须写清「类型」。差值绝对值 ≥25 才标出来。
+
+> **这是候选池，不是结论。** 分位只说明价格相对它自己的历史，不说明盈利会不会回来。板块分位**不进**恐慌分，也**不进**上节的机会窗排序键：那是市场层（5 个）的尺度，这里是横截面（42 个），混起来等于用一个 42 选 1 的数字去改 5 选 1 的结论。表里只列了最便宜的 10 行 + 全部背离行，完整清单在仪表盘的「板块机会」一节。
+
+## 七、跨资产观察（不并入恐慌分）
 
 | 指标 | 最新 | 较上期 | 分位 | 窗口 | 数据日 |
 |---|---:|---:|---:|---|---|
@@ -95,7 +132,7 @@
 
 > 「窗口」是这条分位实际拿到的样本跨度：日频指标约 3 年（756 个交易日），月度指标（估值、中债）是自 2019 起的全量，跨度和日频不是一回事，不同窗口的分位不能直接横向比大小。
 
-## 七、指标明细
+## 八、指标明细
 
 ### 美股
 
@@ -113,8 +150,6 @@
 
 | 指标 | 当前值 | 3年分位 | 权重 | 数据日 |
 |---|---:|---:|---:|---|
-| 跌停及近跌停 | 4.00 | — | 25% | 2026-11-30 |
-| 下跌家数占比 | 10.54 | — | 25% | 2026-11-30 |
 | 上证20日波动率 | 19.88 | 87 | 20% | 2026-11-30 |
 | 上证回撤60日 | 7.82 | 87 | 20% | 2026-11-30 |
 
@@ -137,31 +172,33 @@
 | 指标 | 当前值 | 3年分位 | 权重 | 数据日 |
 |---|---:|---:|---:|---|
 | 恐慌贪婪(反向) | 81.00 | 83 | 60% | 2026-11-30 |
-| BTC20日波动率 | 37.14 | 73 | 40% | 2026-11-30 |
+| BTC20日波动率 | 37.11 | 73 | 40% | 2026-11-30 |
 
-## 八、数据源状态
+## 九、数据源状态
 
 | 源 | 状态 |
 |---|---|
 | `cboe:SKEW` | ok 9279 obs |
 | `cboe:VIX` | ok 9326 obs |
-| `cboe:VIX3M` | STALE 缓存 2026-11-30｜ConnectionError: HTTPSConnectionPool(host='cdn-api.cboe.com', port=443): Read timed out. |
+| `cboe:VIX3M` | ok 4325 obs |
 | `cboe:VVIX` | ok 5156 obs |
 | `cboe:VXEEM` | ok 3946 obs |
 | `crypto:fng` | ok 3221 obs |
+| `dj:hist` | ok 42 个板块有序列 |
+| `dj:list` | ok 63 个指数 |
 | `edb:RPT_ECONOMY_CURRENCY_SUPPLY.BASIC_CURRENCY_SAME` | ok 226 obs（2008-01→2026-10） |
 | `edb:RPT_ECONOMY_CURRENCY_SUPPLY.CURRENCY_SAME` | ok 226 obs（2008-01→2026-10） |
 | `edb:RPT_ECONOMY_PMI.MAKE_INDEX` | ok 227 obs（2008-01→2026-11） |
-| `em:1.000001` | ok 8774 obs |
-| `em:100.HSI` | ok 9018 obs |
-| `em:100.N225` | ok 9725 obs |
-| `em:100.SPX` | ok 10187 obs |
-| `em:100.UDI` | ok 10483 obs |
-| `em:101.GC00Y` | ok 9327 obs |
-| `em:119.USDJPY` | ok 8993 obs |
-| `em:amount` | ok 23237 亿 @ 2026-11-30 |
-| `em:breadth` | ok 上涨 4643 / 下跌 547 |
-| `em:limitdown` | ok 4 跌停／扫描 6／全市场 5931 @ 2026-11-30 |
+| `em:1.000001` | STALE 缓存 2026-11-30｜ProxyError: HTTPSConnectionPool(host='push2his.eastmoney.com', port=443): Max retries exceeded with url: /api/qt/stock/kline/get?secid=1.000001&klt=101&fqt=0&beg=0&end=20500101&fields1=f1%2Cf2%2Cf3&fields2=f51%2Cf53 (Caused by ProxyError('Unable to connect to proxy', RemoteDisconnected('Remote end closed connection without response'))) |
+| `em:100.HSI` | STALE 缓存 2026-11-30｜ProxyError: HTTPSConnectionPool(host='push2his.eastmoney.com', port=443): Max retries exceeded with url: /api/qt/stock/kline/get?secid=100.HSI&klt=101&fqt=0&beg=0&end=20500101&fields1=f1%2Cf2%2Cf3&fields2=f51%2Cf53 (Caused by ProxyError('Unable to connect to proxy', RemoteDisconnected('Remote end closed connection without response'))) |
+| `em:100.N225` | STALE 缓存 2026-11-30｜ProxyError: HTTPSConnectionPool(host='push2his.eastmoney.com', port=443): Max retries exceeded with url: /api/qt/stock/kline/get?secid=100.N225&klt=101&fqt=0&beg=0&end=20500101&fields1=f1%2Cf2%2Cf3&fields2=f51%2Cf53 (Caused by ProxyError('Unable to connect to proxy', RemoteDisconnected('Remote end closed connection without response'))) |
+| `em:100.SPX` | STALE 缓存 2026-11-30｜ProxyError: HTTPSConnectionPool(host='push2his.eastmoney.com', port=443): Max retries exceeded with url: /api/qt/stock/kline/get?secid=100.SPX&klt=101&fqt=0&beg=0&end=20500101&fields1=f1%2Cf2%2Cf3&fields2=f51%2Cf53 (Caused by ProxyError('Unable to connect to proxy', RemoteDisconnected('Remote end closed connection without response'))) |
+| `em:100.UDI` | STALE 缓存 2026-11-30｜ProxyError: HTTPSConnectionPool(host='push2his.eastmoney.com', port=443): Max retries exceeded with url: /api/qt/stock/kline/get?secid=100.UDI&klt=101&fqt=0&beg=0&end=20500101&fields1=f1%2Cf2%2Cf3&fields2=f51%2Cf53 (Caused by ProxyError('Unable to connect to proxy', RemoteDisconnected('Remote end closed connection without response'))) |
+| `em:101.GC00Y` | STALE 缓存 2026-11-30｜ProxyError: HTTPSConnectionPool(host='push2his.eastmoney.com', port=443): Max retries exceeded with url: /api/qt/stock/kline/get?secid=101.GC00Y&klt=101&fqt=0&beg=0&end=20500101&fields1=f1%2Cf2%2Cf3&fields2=f51%2Cf53 (Caused by ProxyError('Unable to connect to proxy', RemoteDisconnected('Remote end closed connection without response'))) |
+| `em:119.USDJPY` | STALE 缓存 2026-11-30｜ProxyError: HTTPSConnectionPool(host='push2his.eastmoney.com', port=443): Max retries exceeded with url: /api/qt/stock/kline/get?secid=119.USDJPY&klt=101&fqt=0&beg=0&end=20500101&fields1=f1%2Cf2%2Cf3&fields2=f51%2Cf53 (Caused by ProxyError('Unable to connect to proxy', RemoteDisconnected('Remote end closed connection without response'))) |
+| `em:amount` | FAIL ProxyError: HTTPSConnectionPool(host='push2.eastmoney.com', port=443): Max retries exceeded with url: /api/qt/ulist.np/get?fltt=2&secids=1.000001%2C0.399001&fields=f2%2Cf3%2Cf6%2Cf104%2Cf105%2Cf106 (Caused by ProxyError('Unable to connect to proxy', RemoteDisconnected('Remote end closed connection without response'))) |
+| `em:breadth` | FAIL ProxyError: HTTPSConnectionPool(host='push2.eastmoney.com', port=443): Max retries exceeded with url: /api/qt/ulist.np/get?fltt=2&secids=1.000001%2C0.399001&fields=f2%2Cf3%2Cf6%2Cf104%2Cf105%2Cf106 (Caused by ProxyError('Unable to connect to proxy', RemoteDisconnected('Remote end closed connection without response'))) |
+| `em:limitdown` | FAIL ProxyError: HTTPSConnectionPool(host='push2.eastmoney.com', port=443): Max retries exceeded with url: /api/qt/clist/get?pn=1&pz=100&po=0&np=1&fltt=2&invt=2&fid=f3&fs=m%3A0%2Bt%3A6%2Cm%3A0%2Bt%3A80%2Cm%3A1%2Bt%3A2%2Cm%3A1%2Bt%3A23%2Cm%3A0%2Bt%3A81%2Bs%3A2048&fields=f2%2Cf3%2Cf12%2Cf14 (Caused by ProxyError('Unable to connect to proxy', RemoteDisconnected('Remote end closed connection without response'))) |
 | `fred:BAMLH0A0HYM2` | ok 786 obs |
 | `fred:DGS10` | ok 1497 obs |
 | `fred:NFCI` | ok 312 obs |
@@ -175,7 +212,10 @@
 
 **缺口与提示**
 
+- 跌停及近跌停（cn_dt）无数据
+- 下跌家数占比（cn_breadth）无数据
 - 成交额放大倍数（cn_amp）无数据
+- 两市成交额（em_amount）无数据
 
 ---
 
@@ -183,4 +223,4 @@
 
 > 恐慌分高只说明市场悲观，**不等于见底**。本报告是风险状态仪表，不是买卖信号。
 
-_生成于 2026-11-30 21:31:13 · ymarket_
+_生成于 2026-11-30 22:31:28 · ymarket_

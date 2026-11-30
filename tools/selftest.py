@@ -62,6 +62,24 @@ watchlist:
 """
 
 
+MINI_SECTORS = """\
+settings:
+  tiers: [[20, "低估"], [50, "合理偏低"], [80, "合理偏高"], [101, "高估"]]
+  div_hi: 25
+  div_lo: -25
+  stale_days: 21
+  report_limit: 10
+  type_hints:
+    周期: "夹具：周期底部的正常形状"
+    成长: "夹具：价值陷阱的形状"
+sectors:
+  - {code: SZTEST, name: 夹具板块, market: A股, type: 周期, by: PE}
+  # 第二个板块的 PE 序列停在 60 天前：渲染层必须把它排除（否则会算出一个
+  # +96 的假背离），闸门也必须同样排除。两边不同步的话，这条用例会红。
+  - {code: SZSOLD, name: 夹具过期板块, market: A股, type: 周期, by: PE}
+"""
+
+
 def make_fixture(dst: Path) -> Path:
     """一个最小但合法的工程：每条判据都能在它上面跑出结果。"""
     today = dt.date.today().isoformat()
@@ -74,6 +92,7 @@ def make_fixture(dst: Path) -> Path:
         )
 
     (dst / "src" / "metrics.yaml").write_text(MINI_METRICS, encoding="utf-8")
+    (dst / "src" / "sectors.yaml").write_text(MINI_SECTORS, encoding="utf-8")
     (dst / "src" / "daily.py").write_text("# 夹具入口\n", encoding="utf-8")
     (dst / "src" / "clean.py").write_text("VALUE = 1\n", encoding="utf-8")
     (dst / "tools" / "layout_check.py").write_text("# 夹具占位：账本点名要它存在\n",
@@ -97,6 +116,13 @@ def make_fixture(dst: Path) -> Path:
     for i in range(25):
         d = (day0 - dt.timedelta(days=i)).isoformat()
         conn.execute("INSERT OR REPLACE INTO obs VALUES(?,?,?)", (d, "fx_val", 10.0 + i))
+    for i in range(25):
+        d = (day0 - dt.timedelta(days=i)).isoformat()
+        conn.execute("INSERT OR REPLACE INTO obs VALUES(?,?,?)", (d, "sec_sztest_pe", 34.0 - i))
+        conn.execute("INSERT OR REPLACE INTO obs VALUES(?,?,?)", (d, "sec_sztest_pb", 1.0 + i))
+        old = (day0 - dt.timedelta(days=60 + i)).isoformat()
+        conn.execute("INSERT OR REPLACE INTO obs VALUES(?,?,?)", (old, "sec_szsold_pe", 34.0 - i))
+        conn.execute("INSERT OR REPLACE INTO obs VALUES(?,?,?)", (d, "sec_szsold_pb", 1.0 + i))
     conn.execute("INSERT INTO scores VALUES(?,?,?,?,?)", (today, "fx", 55.0, 1.0, "fx_vix:55"))
     conn.commit()
     conn.close()
@@ -111,12 +137,20 @@ def make_fixture(dst: Path) -> Path:
     d = dst / "deliver" / today
     d.mkdir(parents=True, exist_ok=True)
     (d / "report.md").write_text(
-        "# 夹具日报\n\n### 机会窗\n\n| 市场 | 机会窗 |\n|---|---:|\n| 夹具市场 | 55 |\n",
+        "# 夹具日报\n\n### 机会窗\n\n| 市场 | 机会窗 |\n|---|---:|\n| 夹具市场 | 55 |\n"
+        "\n## 六、板块机会（候选池，不进恐慌分）\n\n| 板块 | 主看 | 分位 |\n|---|---|---:|\n"
+        "| 夹具板块 | PE 34.00 | 100 |\n",
         encoding="utf-8")
     (d / "dashboard.html").write_text(
         '<!DOCTYPE html><html><body>'
         '<section id="opp"><h2>机会窗</h2><table><tbody>'
         '<tr class="opprow r-opp" data-market="fx"><td>夹具市场</td></tr>'
+        '</tbody></table></section>'
+        '<section id="sectors"><h2>板块机会</h2><table><tbody>'
+        '<tr class="secrow" data-sector="SZTEST" data-divergence="low_e">'
+        '<td>夹具板块</td><td>盈利谷底型</td></tr>'
+        '<tr class="secrow" data-sector="SZSOLD" data-divergence="">'
+        '<td>夹具过期板块</td><td>—</td></tr>'
         '</tbody></table></section></body></html>',
         encoding="utf-8")
     sys.path.insert(0, str(TOOLS))
@@ -296,6 +330,36 @@ def g7_old_tamper(d: Path) -> None:
     p.write_text(p.read_text(encoding="utf-8") + "手改历史\n", encoding="utf-8")
 
 
+def g11_no_type(d: Path) -> None:
+    """板块漏写 type：背离就没人有义务解释，页面上只是少一列提示。"""
+    p = d / "src" / "sectors.yaml"
+    p.write_text(p.read_text(encoding="utf-8").replace("type: 周期, ", ""), encoding="utf-8")
+
+
+def g11_leak(d: Path) -> None:
+    """板块键被市场层当估值用：横截面结论灌进单尺度判定。"""
+    p = d / "src" / "metrics.yaml"
+    p.write_text(p.read_text(encoding="utf-8").replace("valuation: fx_val",
+                                                      "valuation: sec_sztest_pe"),
+                 encoding="utf-8")
+
+
+def g11_no_section(d: Path) -> None:
+    """仪表盘整块没有板块机会，库里却有序列。"""
+    p = d / "deliver" / _today(d) / "dashboard.html"
+    p.write_text(
+        '<!DOCTYPE html><html><body><section id="opp"><h2>机会窗</h2>'
+        '<table><tbody><tr class="opprow" data-market="fx"><td>夹具市场</td></tr>'
+        '</tbody></table></section></body></html>', encoding="utf-8")
+
+
+def g11_no_mark(d: Path) -> None:
+    """背离存在但没标：这是这张表唯一的下结论义务，被静默吞掉。"""
+    p = d / "deliver" / _today(d) / "dashboard.html"
+    p.write_text(p.read_text(encoding="utf-8").replace(
+        'data-divergence="low_e"', 'data-divergence=""'), encoding="utf-8")
+
+
 def g8_todo(d: Path) -> None:
     p = d / "doc" / "corrections.md"
     p.write_text(p.read_text(encoding="utf-8").replace(
@@ -370,6 +434,17 @@ CASES: list[dict] = [
      "mutate": g9_no_row, "exit": 1, "text": "G9-b"},
     {"name": "G9 日报缺机会窗小节", "tool": ["tools/opportunity_check.py", "--strict"],
      "mutate": g9_no_report, "exit": 1, "text": "G9-c"},
+
+    {"name": "G11 裸夹具绿", "tool": ["tools/sector_check.py", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G11 板块漏写 type", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": g11_no_type, "exit": 1, "text": "G11-a"},
+    {"name": "G11 板块键被市场层引用", "tool": ["tools/config_check.py", "--strict"],
+     "mutate": g11_leak, "exit": 1, "text": "G11-c"},
+    {"name": "G11 仪表盘缺板块节", "tool": ["tools/sector_check.py", "--strict"],
+     "mutate": g11_no_section, "exit": 1, "text": "G11-b"},
+    {"name": "G11 背离没标出来", "tool": ["tools/sector_check.py", "--strict"],
+     "mutate": g11_no_mark, "exit": 1, "text": "G11-d"},
 
     {"name": "G8 裸夹具绿", "tool": ["tools/corrections_ledger.py"],
      "mutate": None, "exit": 0, "text": "✓"},
