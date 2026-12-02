@@ -127,7 +127,19 @@ def main() -> int:
                 f"--no-fetch 下缺 {len(missing)} 个指标（{', '.join(sorted(missing)[:5])}"
                 f"{'…' if len(missing) > 5 else ''}）—— 它们还没落库；跑 make build 补齐"
             )
+        # --no-fetch 不下网，但当天采集时的 status 已经落在 state/raw/<date>.json。
+        # 不读它，重建出来的交付物就会把「哪个源 FAIL 了」整块抹掉——看着比 build
+        # 出来的更干净，其实信息更少。诊断信息不该因为重渲染而消失。
         status = {"cache": f"ok 本地库 {len(obs)} 个序列（--no-fetch）"}
+        snap_file = paths.RAW / f"{dt.date.today().isoformat()}.json"
+        if snap_file.is_file():
+            try:
+                saved = (json.loads(snap_file.read_text(encoding="utf-8")) or {}).get("status") or {}
+                if saved:
+                    status.update(saved)
+                    notes.append(f"--no-fetch 复用 {snap_file.name} 里当天采集的源状态")
+            except Exception:  # noqa: BLE001
+                pass
 
     else:
         log("→ 采集")

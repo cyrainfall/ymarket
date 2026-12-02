@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import sqlite3
 import sys
 from pathlib import Path
@@ -107,6 +108,29 @@ def check() -> list[str]:
                 f"估值改走 dj:（蛋卷 index_eva，make build 自动取）；"
                 f"旧键请标 retired: true 冻结，不要再抓"
             )
+        # G3-d：当天采集里 FAIL/SKIP 的源，交付物必须写出来。
+        # 由来：`make rebuild`（--no-fetch）曾经只塞一句 {"cache": ...}，
+        # 重建出来的日报把整个「哪个源死了」的状态区抹掉——看着比 build 出来的
+        # 更干净，其实信息更少。诊断信息不能因为重渲染而消失。
+        raws = sorted(paths.RAW.glob("*.json"))
+        if raws:
+            newest = raws[-1]
+            try:
+                snap = json.loads(newest.read_text(encoding="utf-8")) or {}
+            except Exception:  # noqa: BLE001
+                snap = {}
+            fails = [k for k, v in (snap.get("status") or {}).items()
+                     if str(v).startswith(("FAIL", "SKIP"))]
+            rep = paths.report_path(newest.stem)
+            if fails and rep.is_file():
+                body = rep.read_text(encoding="utf-8")
+                hidden = [k for k in fails if k not in body]
+                if hidden:
+                    errs.append(
+                        f"✗ G3-d {newest.stem} 采集时有 {len(fails)} 个源 FAIL/SKIP，"
+                        f"但日报里一个字都没提（{', '.join(hidden[:3])}…）—— "
+                        f"重渲染不能把诊断信息抹掉：跑 make build，或让 rebuild 读回当天状态"
+                    )
     finally:
         conn.close()
     return errs

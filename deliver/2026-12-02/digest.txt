@@ -17,4 +17,6 @@
 
 跨资产：高收益债利差 3.60（96） · 10Y美债收益率 4.93（94） · 美元日元 159.50（89） · 新兴市场波指 32.52（89） · 美元指数 104.33（79）
 
+已永久缺失：`em:breadth` · `em:amount` · `em:limitdown`（当日快照，源当天没给就补不回来；见 src/gaps.yaml）
+
 完整日报 → deliver/2026-12-02/report.md ｜ 仪表盘 → deliver/latest/dashboard.html

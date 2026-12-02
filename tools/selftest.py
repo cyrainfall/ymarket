@@ -266,6 +266,16 @@ def g3_stale(d: Path) -> None:
     conn.close()
 
 
+def g3_hidden_fail(d: Path) -> None:
+    """当天采集 FAIL 了，交付物里却一个字没提——G3-d 要拦住「重建抹掉诊断」。"""
+    today = dt.date.today().isoformat()
+    (d / "state" / "raw").mkdir(exist_ok=True)
+    (d / "state" / "raw" / f"{today}.json").write_text(
+        json.dumps({"status": {"cboe:VIX": "FAIL EMPTY_REPLY 对端空响应"},
+                    "series": {}}, ensure_ascii=False),
+        encoding="utf-8")
+
+
 def g3_mx(d: Path) -> None:
     """把已退场的 mx: 源加回配置——G3 要拦住，而不是提示去「补数」。"""
     p = d / "src" / "metrics.yaml"
@@ -519,6 +529,8 @@ CASES: list[dict] = [
 
     {"name": "G3 裸夹具绿", "tool": ["tools/freshness_check.py", "--strict"],
      "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G3 重建把源失败抹掉了", "tool": ["tools/freshness_check.py", "--strict"],
+     "mutate": g3_hidden_fail, "exit": 1, "text": "G3-d"},
     {"name": "G3 数据过期", "tool": ["tools/freshness_check.py", "--strict"],
      "mutate": g3_stale, "exit": 1, "text": "G3"},
     {"name": "G3 把退场源加回配置", "tool": ["tools/freshness_check.py", "--strict"],

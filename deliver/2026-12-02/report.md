@@ -195,10 +195,45 @@
 | 源 | 状态 |
 |---|---|
 | `cache` | ok 本地库 297 个序列（--no-fetch） |
+| `cboe:SKEW` | ok 9281 obs |
+| `cboe:VIX` | ok 9328 obs |
+| `cboe:VIX3M` | ok 4327 obs |
+| `cboe:VVIX` | ok 5158 obs |
+| `cboe:VXEEM` | ok 3948 obs |
+| `crypto:fng` | ok 3223 obs |
+| `dj:HKHSI:pb` | ok 517 obs |
+| `dj:HKHSI:pe` | ok 517 obs |
+| `dj:SH000300:pb` | ok 517 obs |
+| `dj:SH000300:pe` | ok 517 obs |
+| `dj:SP500:pb` | ok 517 obs |
+| `dj:SP500:pe` | ok 517 obs |
+| `dj:hist` | ok 63 个板块有序列 |
+| `dj:list` | ok 63 个指数 |
+| `edb:RPT_ECONOMY_CURRENCY_SUPPLY.BASIC_CURRENCY_SAME` | ok 226 obs（2008-01→2026-10） |
+| `edb:RPT_ECONOMY_CURRENCY_SUPPLY.CURRENCY_SAME` | ok 226 obs（2008-01→2026-10） |
+| `edb:RPT_ECONOMY_PMI.MAKE_INDEX` | ok 227 obs（2008-01→2026-11） |
+| `em:1.000001` | STALE 缓存 2026-11-30｜EMPTY_REPLY 对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理） |
+| `em:100.HSI` | STALE 缓存 2026-11-30｜EMPTY_REPLY 对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理） |
+| `em:100.N225` | STALE 缓存 2026-11-30｜EMPTY_REPLY 对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理） |
+| `em:100.SPX` | STALE 缓存 2026-11-30｜EMPTY_REPLY 对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理） |
+| `em:100.UDI` | STALE 缓存 2026-11-30｜EMPTY_REPLY 对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理） |
+| `em:101.GC00Y` | STALE 缓存 2026-11-30｜EMPTY_REPLY 对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理） |
+| `em:119.USDJPY` | STALE 缓存 2026-11-30｜EMPTY_REPLY 对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理） |
+| `em:amount` | FAIL EMPTY_REPLY 对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理） |
+| `em:breadth` | FAIL EMPTY_REPLY 对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理） |
+| `em:limitdown` | FAIL EMPTY_REPLY 对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理） |
+| `fred:BAMLH0A0HYM2` | ok 784 obs |
+| `fred:DGS10` | ok 1497 obs |
+| `fred:NFCI` | ok 313 obs |
+| `fred:RRPONTSYD` | ok 1495 obs |
+| `fred:WRESBAL` | ok 312 obs |
+| `kraken:XBTUSD` | ok 721 obs |
+| `mxapi:沪深300指数近24个月每月末的每股收益EPS(TTM)` | ok 24 obs（2024-12-31→2026-12-01） |
 
 **缺口与提示**
 
 - --no-fetch 下缺 1 个指标（cn_amp）—— 它们还没落库；跑 make build 补齐
+- --no-fetch 复用 2026-12-02.json 里当天采集的源状态
 
 ---
 
@@ -206,4 +241,4 @@
 
 > 恐慌分高只说明市场悲观，**不等于见底**。本报告是风险状态仪表，不是买卖信号。
 
-_生成于 2026-12-02 21:43:24 · ymarket_
+_生成于 2026-12-02 21:44:27 · ymarket_

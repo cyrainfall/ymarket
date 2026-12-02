@@ -46,7 +46,7 @@ make verify-all    # 全绿 + 刷新状态基线
 |---|---|---|---|
 | G1 | 四层各就各位、层契据齐全、`src/` 无路径字面量、归档条目必须有交代 | `tools/layout_check.py` | `make readonly` |
 | G2 | 权重和=1、key 唯一、算子与数据源可解析、覆盖率基线齐全、流动性项必须有分组、板块项必须声明 type/by/market | `tools/config_check.py` | `make readonly` |
-| G3 | 每个市场都有近期观测（源没死成缓存） | `tools/freshness_check.py` | `make chain` |
+| G3 | 每个市场都有近期观测（源没死成缓存）、`mx:` 退场源不许回来、当天 FAIL 的源必须在交付物里出现 | `tools/freshness_check.py` | `make chain` |
 | G4 | 分数覆盖率不低于该市场声明的基线 | `tools/coverage_check.py` | `make chain` |
 | G5 | 口径变更必须由人认下（lock 入 git） | `tools/caliber_lock.py` | `make readonly` |
 | G6 | 累积状态不许回退、不许掉行 | `tools/state_check.py` | `make chain` |
