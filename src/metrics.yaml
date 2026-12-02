@@ -63,17 +63,21 @@ markets:
     # 应改成 0.85（成交额放大需要 20 个样本）。改这里等于认下新的覆盖率基线。
     expect_coverage: 0.40
     metrics:
-      - {key: cn_dt,      label: 跌停及近跌停, family: 广度,   raw: "em:limitdown", w: 0.25}
+      # snapshot: true = 当日快照，**不可回溯**（实时接口不提供历史）。漏一天就是
+      # 永久少一天，而分数照算、所有闸门照绿——2026-12-01/02 就是这么静的。
+      # 所以 G12 按「价格序列覆盖到的交易日」逐日核对，缺了就红，除非在 src/gaps.yaml
+      # 里认下。把这里的 true 去掉等于拆闸门，那是口径变更（要 make caliber-approve）。
+      - {key: cn_dt,      label: 跌停及近跌停, family: 广度,   raw: "em:limitdown", w: 0.25, snapshot: true}
       - {key: cn_breadth, label: 下跌家数占比, family: 广度,   raw: "em:breadth",   w: 0.25,
-         transform: {op: breadth}}
+         transform: {op: breadth}, snapshot: true}
       - {key: cn_vol,     label: 上证20日波动率, family: 波动率, raw: "em:1.000001", w: 0.20,
          transform: {op: vol20}}
       - {key: cn_dd,      label: 上证回撤60日,  family: 回撤,   raw: "em:1.000001", w: 0.20,
          transform: {op: dd60}}
       - {key: cn_amp,     label: 成交额放大倍数, family: 情绪,   w: 0.10,
          transform: {op: amount_amp}}
-      # helper：只存史，不计分；供 cn_amp 计算
-      - {key: em_amount,  label: 两市成交额,   family: 其他, w: 0.0, hidden: true, raw: "em:amount"}
+      # helper：只存史，不计分；供 cn_amp 计算。同样是当日快照，漏了 cn_amp 就断粮。
+      - {key: em_amount,  label: 两市成交额,   family: 其他, w: 0.0, hidden: true, raw: "em:amount", snapshot: true}
 
   hk:
     name: 港股

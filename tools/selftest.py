@@ -53,7 +53,9 @@ markets:
     valuation: fx_val
     valuation_pb: fx_pb
     metrics:
-      - {key: fx_vix, label: VIX, raw: "cboe:VIX", w: 1.0}
+      - {key: fx_vix,     label: VIX,     raw: "cboe:VIX",     w: 0.8}
+      # 当日快照（不可回溯）：G12 要按「价格序列走到哪天」逐日核对它
+      - {key: fx_breadth, label: 下跌占比, raw: "em:breadth",  w: 0.2, snapshot: true}
 
 # 估值只影响展示；夹具里给 25 个点，刚好越过 min_obs=20，
 # 让 G9 有「库里有数据 → 交付物必须落点」的前提。
@@ -65,6 +67,12 @@ watchlist:
   # 带 group 的流动性项：G2-g 的判据要有东西可判
   - {key: fx_nfci, label: 夹具金融条件, raw: "fred:NFCI", family: 流动性,
      group: 美元, invert: true}
+"""
+
+
+# 已认下的永久缺口：裸夹具里为空（没有缺口时也不能崩）
+MINI_GAPS = """\
+gaps: []
 """
 
 
@@ -99,6 +107,12 @@ def make_fixture(dst: Path) -> Path:
 
     (dst / "src" / "metrics.yaml").write_text(MINI_METRICS, encoding="utf-8")
     (dst / "src" / "sectors.yaml").write_text(MINI_SECTORS, encoding="utf-8")
+    (dst / "src" / "gaps.yaml").write_text(MINI_GAPS, encoding="utf-8")
+    # 采集层的真相：G12-c 会拿它跟配置里声明的 snapshot 对账
+    (dst / "src" / "ymarket").mkdir(exist_ok=True)
+    (dst / "src" / "ymarket" / "__init__.py").write_text("", encoding="utf-8")
+    (dst / "src" / "ymarket" / "sources.py").write_text(
+        'EM_SNAPSHOT = {"breadth", "amount", "limitdown"}\n', encoding="utf-8")
     (dst / "src" / "daily.py").write_text("# 夹具入口\n", encoding="utf-8")
     (dst / "src" / "clean.py").write_text("VALUE = 1\n", encoding="utf-8")
     (dst / "tools" / "layout_check.py").write_text("# 夹具占位：账本点名要它存在\n",
@@ -118,6 +132,7 @@ def make_fixture(dst: Path) -> Path:
         " dims TEXT, PRIMARY KEY(date,market));"
     )
     conn.execute("INSERT INTO obs VALUES(?,?,?)", (today, "fx_vix", 20.0))
+    conn.execute("INSERT INTO obs VALUES(?,?,?)", (today, "fx_breadth", 42.0))
     day0 = dt.date.fromisoformat(today)
     for i in range(25):
         d = (day0 - dt.timedelta(days=i)).isoformat()
@@ -210,15 +225,17 @@ def l5_orphan(d: Path) -> None:
 
 def g2_weight(d: Path) -> None:
     p = d / "src" / "metrics.yaml"
-    p.write_text(p.read_text(encoding="utf-8").replace("w: 1.0", "w: 0.9"), encoding="utf-8")
+    # 夹具市场是 0.8 + 0.2；把最大的一项削到 0.75，和变 0.95
+    p.write_text(p.read_text(encoding="utf-8").replace("w: 0.8}", "w: 0.75}"),
+                 encoding="utf-8")
 
 
 def g2_op(d: Path) -> None:
     p = d / "src" / "metrics.yaml"
     p.write_text(
         p.read_text(encoding="utf-8").replace(
-            'raw: "cboe:VIX", w: 1.0}',
-            'raw: "cboe:VIX", w: 1.0, transform: {op: 不存在的算子}}',
+            "w: 0.8}",
+            "w: 0.8, transform: {op: 不存在的算子}}",
         ),
         encoding="utf-8",
     )
@@ -243,7 +260,7 @@ def g3_stale(d: Path) -> None:
     # 只动「市场维度」那条：估值序列有多行，整体改日期会撞主键 (date, metric)，
     # 那测的就不是新鲜度判据了。
     conn = sqlite3.connect(str(d / "state" / "ymarket.db"))
-    conn.execute("UPDATE obs SET date='2026-01-01' WHERE metric='fx_vix'")
+    conn.execute("UPDATE obs SET date='2026-01-01' WHERE metric IN ('fx_vix','fx_breadth')")
     conn.execute("UPDATE scores SET date='2026-01-01'")
     conn.commit()
     conn.close()
@@ -431,6 +448,42 @@ def g11_no_mark(d: Path) -> None:
         'data-divergence="low_e"', 'data-divergence=""'), encoding="utf-8")
 
 
+def g12_missing(d: Path) -> None:
+    """价格走到今天，快照却没采到——正是 2026-12-01 的形状。"""
+    conn = sqlite3.connect(str(d / "state" / "ymarket.db"))
+    conn.execute("DELETE FROM obs WHERE metric='fx_breadth'")
+    conn.commit()
+    conn.close()
+
+
+def g12_ack_ghost(d: Path) -> None:
+    """登记一个库里其实有的缺口：表过时了，G12-b 必须打回。"""
+    today = dt.date.today().isoformat()
+    (d / "src" / "gaps.yaml").write_text(
+        'gaps:\n  - keys: [fx_breadth]\n    dates: ["%s"]\n'
+        '    why: "夹具：这一天其实采到了"\n    by: 夹具\n' % today,
+        encoding="utf-8")
+
+
+def g12_no_why(d: Path) -> None:
+    """缺了、也登记了，但说不清来历——G12-b2 必须打回。"""
+    conn = sqlite3.connect(str(d / "state" / "ymarket.db"))
+    conn.execute("DELETE FROM obs WHERE metric='fx_breadth'")
+    conn.commit()
+    conn.close()
+    today = dt.date.today().isoformat()
+    (d / "src" / "gaps.yaml").write_text(
+        'gaps:\n  - keys: [fx_breadth]\n    dates: ["%s"]\n'
+        '    why: ""\n    by: ""\n' % today,
+        encoding="utf-8")
+
+
+def g12_drift(d: Path) -> None:
+    """配置说它不可回溯，采集层却仍给它走缓存——G12-c 必须打回。"""
+    (d / "src" / "ymarket" / "sources.py").write_text(
+        'EM_SNAPSHOT = {"amount", "limitdown"}\n', encoding="utf-8")
+
+
 def g8_todo(d: Path) -> None:
     p = d / "doc" / "corrections.md"
     p.write_text(p.read_text(encoding="utf-8").replace(
@@ -538,6 +591,21 @@ CASES: list[dict] = [
 
     {"name": "G8 裸夹具绿", "tool": ["tools/corrections_ledger.py"],
      "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G12 裸夹具绿", "tool": ["tools/snapshot_check.py", "--strict"],
+     "mutate": None, "exit": 0, "text": "✓"},
+    {"name": "G12 快照缺了一个交易日", "tool": ["tools/snapshot_check.py", "--strict"],
+     "mutate": g12_missing, "exit": 1, "text": "G12-a"},
+    {"name": "G12 登记了其实采到的缺口", "tool": ["tools/snapshot_check.py", "--strict"],
+     "mutate": g12_ack_ghost, "exit": 1, "text": "G12-b"},
+    {"name": "G12 缺口没写 why/by", "tool": ["tools/snapshot_check.py", "--strict"],
+     "mutate": g12_no_why, "exit": 1, "text": "G12-b2"},
+    {"name": "G12 配置与采集层不一致", "tool": ["tools/snapshot_check.py", "--strict"],
+     "mutate": g12_drift, "exit": 1, "text": "G12-c"},
+
+    {"name": "错误归一化：被 ProxyError 包的断连", "tool": ["tools/error_probe.py", "wrapped"],
+     "mutate": None, "exit": 0, "text": "EMPTY_REPLY"},
+    {"name": "错误归一化：代理真的拒连", "tool": ["tools/error_probe.py", "refused"],
+     "mutate": None, "exit": 0, "text": "PROXY_DOWN"},
     {"name": "G8 账本留待办", "tool": ["tools/corrections_ledger.py"],
      "mutate": g8_todo, "exit": 1, "text": "G8"},
 ]

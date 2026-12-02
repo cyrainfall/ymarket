@@ -1,0 +1,13 @@
+date,kind,key,value
+2026-12-01,metric,cr_fng,88
+2026-12-01,metric,cr_vol,36.9144
+2026-12-01,score,cn,86.64
+2026-12-01,coverage,cn,0.40
+2026-12-01,score,crypto,84.01
+2026-12-01,coverage,crypto,1.00
+2026-12-01,score,hk,80.29
+2026-12-01,coverage,hk,1.00
+2026-12-01,score,jp,95.63
+2026-12-01,coverage,jp,1.00
+2026-12-01,score,us,80.63
+2026-12-01,coverage,us,1.00

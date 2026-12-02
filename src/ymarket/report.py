@@ -619,8 +619,25 @@ def build_digest(
 
     fails = [k for k, v in status.items() if v.startswith("FAIL") or v.startswith("SKIP")]
     if fails:
-        L.append("")
-        L.append("待补：" + " · ".join(f"`{k}`" for k in fails))
+        # 「待补」只对能补的成立。当日快照（snapshot: true）没有历史接口，
+        # 今天没采到就是永久少一天——写成「待补」等于让人以为明天跑一次就有了。
+        snap = {
+            x.get("raw")
+            for m in (cfg.get("markets") or {}).values()
+            for x in (m.get("metrics") or [])
+            if x.get("snapshot")
+        }
+        lost = [k for k in fails if k in snap]
+        pending = [k for k in fails if k not in snap]
+        if pending:
+            L.append("")
+            L.append("待补：" + " · ".join(f"`{k}`" for k in pending))
+        if lost:
+            L.append("")
+            L.append(
+                "已永久缺失：" + " · ".join(f"`{k}`" for k in lost)
+                + "（当日快照，源当天没给就补不回来；见 src/gaps.yaml）"
+            )
 
     L.append("")
     L.append("完整日报 → deliver/%s/report.md ｜ 仪表盘 → deliver/latest/dashboard.html" % date)

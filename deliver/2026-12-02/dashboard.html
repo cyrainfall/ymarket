@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>市场恐慌监控 · 2026-12-02</title>
+<style>
+:root{
+  --bg:#0b1020; --panel:#121a2e; --panel2:#0f1728; --line:#22304d;
+  --tx:#e6ecf7; --tx2:#9aa8bf; --tx3:#64748b;
+  --ok:#2e9e6b; --warn:#e07b39; --bad:#d64545;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--tx);
+  font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",
+       "Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  padding:28px 32px 48px; max-width:1360px; margin:0 auto;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2{font-weight:650;letter-spacing:.01em}
+a{color:#7aa2f7;text-decoration:none}
+
+header{border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:24px}
+.htop{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+h1{font-size:22px}
+.date{color:var(--tx2);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.pill{
+  display:inline-block;padding:3px 11px;border-radius:999px;font-size:12px;
+  font-weight:600;border:1px solid currentColor;
+}
+.hmeta{margin-top:12px;display:flex;gap:22px;flex-wrap:wrap;color:var(--tx2);font-size:12.5px}
+.hmeta b{color:var(--tx);font-weight:600}
+
+section{margin-top:30px}
+h2{font-size:15px;color:var(--tx);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+h2 small{color:var(--tx3);font-weight:400;font-size:12px}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:14px}
+.card{
+  background:linear-gradient(180deg,var(--panel) 0%,var(--panel2) 100%);
+  border:1px solid var(--line);border-radius:14px;padding:16px 16px 12px;
+  position:relative;overflow:hidden;
+}
+.card::before{
+  content:"";position:absolute;inset:0 0 auto 0;height:3px;
+  background:var(--c);opacity:.85;
+}
+.ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:2px}
+.mname{font-size:14.5px;font-weight:600}
+.band{font-size:11.5px;font-weight:600;color:var(--c)}
+.gauge{display:block;width:132px;margin:2px auto 0}
+.gnum{font:700 27px/1 ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--tx)}
+.gsub{font-size:10px;fill:var(--tx3)}
+.spark{display:block;width:100%;height:40px;margin-top:6px}
+.dims{margin-top:10px;border-top:1px solid var(--line);padding-top:9px;display:grid;gap:5px}
+.dim{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--tx2)}
+.dim .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dim .bar{width:54px;height:5px;border-radius:3px;background:#1c2740;overflow:hidden;flex:none}
+.dim .bar i{display:block;height:100%;border-radius:3px}
+.dim .v{width:24px;text-align:right;font-family:ui-monospace,Menlo,monospace;color:var(--tx);flex:none}
+.nodata{color:var(--tx3);font-size:12px;text-align:center;padding:26px 0}
+
+table{width:100%;border-collapse:collapse;font-size:12.8px}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line)}
+th{color:var(--tx3);font-weight:500;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
+td.num,th.num{text-align:right;font-family:ui-monospace,Menlo,monospace}
+tbody tr:hover{background:#16203a}
+.cell{
+  display:flex;align-items:center;justify-content:center;height:34px;
+  font-family:ui-monospace,Menlo,monospace;font-size:11.5px;font-weight:600;
+}
+.cell.na{color:var(--tx3);font-weight:400}
+.tag{
+  display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;
+  background:#1a2440;color:var(--tx2);font-family:ui-monospace,Menlo,monospace;
+}
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+.note{
+  background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--warn);
+  border-radius:0 10px 10px 0;padding:12px 14px;color:var(--tx2);font-size:12.5px;
+}
+.note ul{margin:6px 0 0 16px}
+.note li{margin:3px 0}
+footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);color:var(--tx3);font-size:11.5px}
+.legend{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:12px;color:var(--tx3);font-size:11.5px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.dotplot{display:block;width:100%;height:auto;margin-top:2px}
+.quad{display:block;width:100%;height:auto;margin-top:2px}
+.cap{margin-top:10px;color:var(--tx3);font-size:11.5px;line-height:1.7}
+.obar{display:inline-block;width:50px;height:6px;border-radius:3px;background:#1c2740;
+  overflow:hidden;vertical-align:middle;margin-right:7px}
+.obar i{display:block;height:100%;border-radius:3px}
+.opphead{border:1px solid var(--line);border-left-width:3px;border-radius:0 10px 10px 0;
+  background:var(--panel2);padding:11px 14px;margin:0 0 14px;font-size:12.8px;
+  line-height:1.7;color:var(--tx2)}
+.opphead b{color:var(--tx)}
+.opphead.opp{border-left-color:var(--ok)}
+.opphead.trap{border-left-color:var(--bad)}
+.opphead.wait{border-left-color:#3fbf8f}
+.opphead.avoid{border-left-color:#c9a227}
+.mini{color:var(--tx3);font-size:10.5px;margin-left:4px;
+  font-family:ui-monospace,Menlo,monospace}
+tr.r-opp td:first-child{border-left:3px solid var(--ok)}
+tr.r-trap td:first-child{border-left:3px solid var(--bad)}
+tr.r-wait td:first-child{border-left:3px solid #3fbf8f}
+tr.r-avoid td:first-child{border-left:3px solid #c9a227}
+.zone{font-weight:600;white-space:nowrap}
+tr.lgrp td{background:#141d33;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  padding:9px 10px;font-size:12.5px;color:var(--tx2)}
+tr.lgrp b{color:var(--tx);font-size:13px;margin-right:8px}
+tr.lgrp:first-child td{border-top:none}
+</style></head>
+<body>
+
+<header>
+  <div class="htop">
+    <h1>市场恐慌监控</h1>
+    <span class="date">2026-12-02</span>
+    <span class="pill" style="color:#e07b39">局部恐慌</span>
+  </div>
+  <div class="hmeta">
+    <span>恐慌分均值 <b>84</b></span>
+    <span>最高 <b>96</b></span>
+    <span>≥85 分位 <b>2/5</b></span>
+    <span>20日同向率 <b>80%</b></span>
+    <span>分位窗口 <b>756日</b></span>
+  </div>
+  <div class="hmeta" style="margin-top:6px"><span>数据截至 <b>美股 12-01 · A股 11-30 · 港股 11-30 · 日股 11-30 · 加密 12-02</b></span></div>
+  <div class="hmeta" style="margin-top:6px"><span>机会窗首位 <b>美股 74</b>（机会区：恐慌 73 / 估值 25 分位）</span><span>机会区 <b>2</b> 个</span></div>
+</header>
+<section><h2>各市场恐慌分 <small>0–100，历史分位加权</small></h2><div class="grid"><div class="card" style="--c:#c9a227">
+  <div class="ch"><span class="mname">美股</span>
+    <span class="band">偏谨慎</span></div>
+  <svg class="gauge" viewBox="0 0 120 70" aria-label="score 73">
+  <path d="M18,60 A42,42 0 0 1 102,60" fill="none" stroke="#1c2740" stroke-width="9"
+        stroke-linecap="round"/>
+  <path d="M18,60 A42,42 0 0 1 102,60" fill="none" stroke="#c9a227" stroke-width="9"
+        stroke-linecap="round" stroke-dasharray="95.7 131.9"
+        style="transition:stroke-dasharray .3s"/>
+  <text x="60" y="54" text-anchor="middle" class="gnum">73</text>
+  <text x="60" y="66" text-anchor="middle" class="gsub">恐慌分</text>
+</svg>
+  <svg class="spark" viewBox="0 0 180 40" preserveAspectRatio="none">
+  <polygon points="3.0,37.0 3.0,34.3 5.0,34.3 6.9,34.3 8.9,33.2 10.8,29.9 12.8,25.3 14.7,19.4 16.7,27.5 18.6,27.5 20.6,27.5 22.6,22.2 24.5,23.0 26.5,22.0 28.4,31.7 30.4,33.1 32.3,33.1 34.3,33.1 36.2,35.7 38.2,37.0 40.1,30.0 42.1,28.0 44.1,32.3 46.0,32.3 48.0,32.3 49.9,24.0 51.9,24.5 53.8,24.9 55.8,24.0 57.7,30.0 59.7,30.0 61.7,30.0 63.6,30.7 65.6,34.5 67.5,33.5 69.5,29.0 71.4,32.2 73.4,32.2 75.3,32.2 77.3,30.5 79.2,30.3 81.2,19.0 83.2,20.4 85.1,9.3 87.1,9.3 89.0,9.3 91.0,13.3 92.9,17.7 94.9,22.4 96.8,12.4 98.8,11.8 100.8,11.8 102.7,11.8 104.7,15.2 106.6,19.1 108.6,21.5 110.5,19.1 112.5,11.5 114.4,11.5 116.4,11.5 118.3,8.6 120.3,9.8 122.3,20.1 124.2,3.3 126.2,3.0 128.1,3.0 130.1,3.0 132.0,9.1 134.0,9.1 135.9,14.5 137.9,9.8 139.9,9.0 141.8,9.0 143.8,9.0 145.7,4.6 147.7,3.9 149.6,5.1 151.6,4.6 153.5,5.2 155.5,5.2 157.4,5.2 159.4,6.2 161.4,6.9 163.3,5.2 165.3,5.4 167.2,5.6 169.2,5.6 171.1,5.6 173.1,6.9 175.0,10.8 177.0,10.8 177.0,37.0" fill="#c9a227" opacity=".13"/>
+  <polyline points="3.0,34.3 5.0,34.3 6.9,34.3 8.9,33.2 10.8,29.9 12.8,25.3 14.7,19.4 16.7,27.5 18.6,27.5 20.6,27.5 22.6,22.2 24.5,23.0 26.5,22.0 28.4,31.7 30.4,33.1 32.3,33.1 34.3,33.1 36.2,35.7 38.2,37.0 40.1,30.0 42.1,28.0 44.1,32.3 46.0,32.3 48.0,32.3 49.9,24.0 51.9,24.5 53.8,24.9 55.8,24.0 57.7,30.0 59.7,30.0 61.7,30.0 63.6,30.7 65.6,34.5 67.5,33.5 69.5,29.0 71.4,32.2 73.4,32.2 75.3,32.2 77.3,30.5 79.2,30.3 81.2,19.0 83.2,20.4 85.1,9.3 87.1,9.3 89.0,9.3 91.0,13.3 92.9,17.7 94.9,22.4 96.8,12.4 98.8,11.8 100.8,11.8 102.7,11.8 104.7,15.2 106.6,19.1 108.6,21.5 110.5,19.1 112.5,11.5 114.4,11.5 116.4,11.5 118.3,8.6 120.3,9.8 122.3,20.1 124.2,3.3 126.2,3.0 128.1,3.0 130.1,3.0 132.0,9.1 134.0,9.1 135.9,14.5 137.9,9.8 139.9,9.0 141.8,9.0 143.8,9.0 145.7,4.6 147.7,3.9 149.6,5.1 151.6,4.6 153.5,5.2 155.5,5.2 157.4,5.2 159.4,6.2 161.4,6.9 163.3,5.2 165.3,5.4 167.2,5.6 169.2,5.6 171.1,5.6 173.1,6.9 175.0,10.8 177.0,10.8" fill="none" stroke="#c9a227" stroke-width="1.6"
+            stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="177.0" cy="10.8" r="2.4" fill="#c9a227"/>
+</svg>
+  <div class="dims"><div class="dim"><span class="n">VIX</span><span class="bar"><i style="width:77%;background:hsl(46,62%,43%)"></i></span><span class="v">77</span></div><div class="dim"><span class="n">VVIX</span><span class="bar"><i style="width:32%;background:hsl(137,62%,61%)"></i></span><span class="v">32</span></div><div class="dim"><span class="n">SKEW</span><span class="bar"><i style="width:78%;background:hsl(45,62%,43%)"></i></span><span class="v">78</span></div><div class="dim"><span class="n">VIX/VIX3M</span><span class="bar"><i style="width:73%;background:hsl(53,62%,45%)"></i></span><span class="v">73</span></div><div class="dim"><span class="n">10Y已实现波动率</span><span class="bar"><i style="width:59%;background:hsl(81,62%,50%)"></i></span><span class="v">59</span></div><div class="dim"><span class="n">标普回撤60日</span><span class="bar"><i style="width:93%;background:hsl(14,62%,37%)"></i></span><span class="v">93</span></div><div class="dim"><span class="n">标普20日波动率</span><span class="bar"><i style="width:97%;background:hsl(6,62%,35%)"></i></span><span class="v">97</span></div></div>
+</div><div class="card" style="--c:#d64545">
+  <div class="ch"><span class="mname">A股</span>
+    <span class="band">恐慌</span></div>
+  <svg class="gauge" viewBox="0 0 120 70" aria-label="score 87">
+  <path d="M18,60 A42,42 0 0 1 102,60" fill="none" stroke="#1c2740" stroke-width="9"
+        stroke-linecap="round"/>
+  <path d="M18,60 A42,42 0 0 1 102,60" fill="none" stroke="#d64545" stroke-width="9"
+        stroke-linecap="round" stroke-dasharray="114.3 131.9"
+        style="transition:stroke-dasharray .3s"/>
+  <text x="60" y="54" text-anchor="middle" class="gnum">87</text>
+  <text x="60" y="66" text-anchor="middle" class="gsub">恐慌分</text>
+</svg>
+  <svg class="spark" viewBox="0 0 180 40" preserveAspectRatio="none">
+  <polygon points="3.0,37.0 3.0,18.6 5.0,18.6 6.9,18.6 8.9,19.9 10.8,21.4 12.8,22.2 14.7,21.2 16.7,15.0 18.6,15.0 20.6,15.0 22.6,22.2 24.5,20.7 26.5,30.3 28.4,29.7 30.4,30.9 32.3,30.9 34.3,30.9 36.2,33.2 38.2,33.3 40.1,37.0 42.1,33.5 44.1,33.5 46.0,33.5 48.0,33.5 49.9,25.3 51.9,27.2 53.8,27.8 55.8,27.8 57.7,27.8 59.7,27.8 61.7,27.8 63.6,27.8 65.6,27.8 67.5,27.8 69.5,25.8 71.4,29.0 73.4,29.0 75.3,29.0 77.3,27.9 79.2,28.3 81.2,24.8 83.2,17.8 85.1,17.6 87.1,17.6 89.0,17.6 91.0,19.6 92.9,19.9 94.9,18.2 96.8,14.6 98.8,13.6 100.8,13.6 102.7,13.6 104.7,15.9 106.6,15.8 108.6,14.1 110.5,12.4 112.5,10.4 114.4,10.4 116.4,10.4 118.3,11.4 120.3,10.4 122.3,8.2 124.2,8.4 126.2,6.6 128.1,6.6 130.1,6.6 132.0,7.1 134.0,7.3 135.9,8.0 137.9,7.9 139.9,7.1 141.8,7.1 143.8,7.1 145.7,6.1 147.7,5.6 149.6,5.8 151.6,7.0 153.5,6.6 155.5,6.6 157.4,6.6 159.4,6.8 161.4,8.4 163.3,5.9 165.3,6.0 167.2,3.0 169.2,3.0 171.1,3.0 173.1,5.3 175.0,5.3 177.0,5.3 177.0,37.0" fill="#d64545" opacity=".13"/>
+  <polyline points="3.0,18.6 5.0,18.6 6.9,18.6 8.9,19.9 10.8,21.4 12.8,22.2 14.7,21.2 16.7,15.0 18.6,15.0 20.6,15.0 22.6,22.2 24.5,20.7 26.5,30.3 28.4,29.7 30.4,30.9 32.3,30.9 34.3,30.9 36.2,33.2 38.2,33.3 40.1,37.0 42.1,33.5 44.1,33.5 46.0,33.5 48.0,33.5 49.9,25.3 51.9,27.2 53.8,27.8 55.8,27.8 57.7,27.8 59.7,27.8 61.7,27.8 63.6,27.8 65.6,27.8 67.5,27.8 69.5,25.8 71.4,29.0 73.4,29.0 75.3,29.0 77.3,27.9 79.2,28.3 81.2,24.8 83.2,17.8 85.1,17.6 87.1,17.6 89.0,17.6 91.0,19.6 92.9,19.9 94.9,18.2 96.8,14.6 98.8,13.6 100.8,13.6 102.7,13.6 104.7,15.9 106.6,15.8 108.6,14.1 110.5,12.4 112.5,10.4 114.4,10.4 116.4,10.4 118.3,11.4 120.3,10.4 122.3,8.2 124.2,8.4 126.2,6.6 128.1,6.6 130.1,6.6 132.0,7.1 134.0,7.3 135.9,8.0 137.9,7.9 139.9,7.1 141.8,7.1 143.8,7.1 145.7,6.1 147.7,5.6 149.6,5.8 151.6,7.0 153.5,6.6 155.5,6.6 157.4,6.6 159.4,6.8 161.4,8.4 163.3,5.9 165.3,6.0 167.2,3.0 169.2,3.0 171.1,3.0 173.1,5.3 175.0,5.3 177.0,5.3" fill="none" stroke="#d64545" stroke-width="1.6"
+            stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="177.0" cy="5.3" r="2.4" fill="#d64545"/>
+</svg>
+  <div class="dims"><div class="dim"><span class="n">跌停及近跌停</span><span class="bar"><i style="width:0%;background:#1a2338"></i></span><span class="v">—</span></div><div class="dim"><span class="n">下跌家数占比</span><span class="bar"><i style="width:0%;background:#1a2338"></i></span><span class="v">—</span></div><div class="dim"><span class="n">上证20日波动率</span><span class="bar"><i style="width:87%;background:hsl(27,62%,39%)"></i></span><span class="v">87</span></div><div class="dim"><span class="n">上证回撤60日</span><span class="bar"><i style="width:87%;background:hsl(27,62%,39%)"></i></span><span class="v">87</span></div></div>
+</div><div class="card" style="--c:#e07b39">
+  <div class="ch"><span class="mname">港股</span>
+    <span class="band">紧张</span></div>
+  <svg class="gauge" viewBox="0 0 120 70" aria-label="score 80">
+  <path d="M18,60 A42,42 0 0 1 102,60" fill="none" stroke="#1c2740" stroke-width="9"
+        stroke-linecap="round"/>
+  <path d="M18,60 A42,42 0 0 1 102,60" fill="none" stroke="#e07b39" stroke-width="9"
+        stroke-linecap="round" stroke-dasharray="105.9 131.9"
+        style="transition:stroke-dasharray .3s"/>
+  <text x="60" y="54" text-anchor="middle" class="gnum">80</text>
+  <text x="60" y="66" text-anchor="middle" class="gsub">恐慌分</text>
+</svg>
+  <svg class="spark" viewBox="0 0 180 40" preserveAspectRatio="none">
+  <polygon points="3.0,37.0 3.0,37.0 5.0,37.0 6.9,37.0 8.9,35.3 10.8,35.2 12.8,34.9 14.7,32.1 16.7,31.6 18.6,31.6 20.6,31.6 22.6,32.5 24.5,30.6 26.5,30.9 28.4,30.0 30.4,31.5 32.3,31.5 34.3,31.5 36.2,33.4 38.2,33.6 40.1,32.0 42.1,31.4 44.1,29.2 46.0,29.2 48.0,29.2 49.9,30.1 51.9,29.2 53.8,29.7 55.8,29.7 57.7,24.2 59.7,24.2 61.7,24.2 63.6,26.2 65.6,27.1 67.5,26.2 69.5,23.6 71.4,24.0 73.4,24.0 75.3,24.0 77.3,24.3 79.2,24.9 81.2,25.2 83.2,23.2 85.1,23.6 87.1,23.6 89.0,23.6 91.0,23.6 92.9,21.1 94.9,21.2 96.8,12.4 98.8,12.4 100.8,12.4 102.7,12.4 104.7,12.5 106.6,11.5 108.6,12.4 110.5,11.7 112.5,11.5 114.4,11.5 116.4,11.5 118.3,16.3 120.3,16.4 122.3,16.7 124.2,14.7 126.2,12.2 128.1,12.2 130.1,12.2 132.0,13.8 134.0,14.3 135.9,12.1 137.9,9.3 139.9,6.8 141.8,6.8 143.8,6.8 145.7,7.4 147.7,8.0 149.6,6.9 151.6,8.3 153.5,5.0 155.5,5.0 157.4,5.0 159.4,5.4 161.4,4.9 163.3,3.6 165.3,3.0 167.2,3.3 169.2,3.3 171.1,3.3 173.1,4.4 175.0,4.4 177.0,4.4 177.0,37.0" fill="#e07b39" opacity=".13"/>
+  <polyline points="3.0,37.0 5.0,37.0 6.9,37.0 8.9,35.3 10.8,35.2 12.8,34.9 14.7,32.1 16.7,31.6 18.6,31.6 20.6,31.6 22.6,32.5 24.5,30.6 26.5,30.9 28.4,30.0 30.4,31.5 32.3,31.5 34.3,31.5 36.2,33.4 38.2,33.6 40.1,32.0 42.1,31.4 44.1,29.2 46.0,29.2 48.0,29.2 49.9,30.1 51.9,29.2 53.8,29.7 55.8,29.7 57.7,24.2 59.7,24.2 61.7,24.2 63.6,26.2 65.6,27.1 67.5,26.2 69.5,23.6 71.4,24.0 73.4,24.0 75.3,24.0 77.3,24.3 79.2,24.9 81.2,25.2 83.2,23.2 85.1,23.6 87.1,23.6 89.0,23.6 91.0,23.6 92.9,21.1 94.9,21.2 96.8,12.4 98.8,12.4 100.8,12.4 102.7,12.4 104.7,12.5 106.6,11.5 108.6,12.4 110.5,11.7 112.5,11.5 114.4,11.5 116.4,11.5 118.3,16.3 120.3,16.4 122.3,16.7 124.2,14.7 126.2,12.2 128.1,12.2 130.1,12.2 132.0,13.8 134.0,14.3 135.9,12.1 137.9,9.3 139.9,6.8 141.8,6.8 143.8,6.8 145.7,7.4 147.7,8.0 149.6,6.9 151.6,8.3 153.5,5.0 155.5,5.0 157.4,5.0 159.4,5.4 161.4,4.9 163.3,3.6 165.3,3.0 167.2,3.3 169.2,3.3 171.1,3.3 173.1,4.4 175.0,4.4 177.0,4.4" fill="none" stroke="#e07b39" stroke-width="1.6"
+            stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="177.0" cy="4.4" r="2.4" fill="#e07b39"/>
+</svg>
+  <div class="dims"><div class="dim"><span class="n">恒指20日波动率</span><span class="bar"><i style="width:79%;background:hsl(42,62%,42%)"></i></span><span class="v">79</span></div><div class="dim"><span class="n">恒指回撤60日</span><span class="bar"><i style="width:81%;background:hsl(37,62%,41%)"></i></span><span class="v">81</span></div></div>
+</div><div class="card" style="--c:#8e1b1b">
+  <div class="ch"><span class="mname">日股</span>
+    <span class="band">极度恐慌</span></div>
+  <svg class="gauge" viewBox="0 0 120 70" aria-label="score 96">
+  <path d="M18,60 A42,42 0 0 1 102,60" fill="none" stroke="#1c2740" stroke-width="9"
+        stroke-linecap="round"/>
+  <path d="M18,60 A42,42 0 0 1 102,60" fill="none" stroke="#8e1b1b" stroke-width="9"
+        stroke-linecap="round" stroke-dasharray="126.2 131.9"
+        style="transition:stroke-dasharray .3s"/>
+  <text x="60" y="54" text-anchor="middle" class="gnum">96</text>
+  <text x="60" y="66" text-anchor="middle" class="gsub">恐慌分</text>
+</svg>
+  <svg class="spark" viewBox="0 0 180 40" preserveAspectRatio="none">
+  <polygon points="3.0,37.0 3.0,14.0 5.0,14.0 6.9,14.0 8.9,15.5 10.8,13.7 12.8,13.8 14.7,14.3 16.7,13.0 18.6,13.0 20.6,13.0 22.6,13.0 24.5,14.6 26.5,18.0 28.4,20.0 30.4,18.7 32.3,18.7 34.3,18.7 36.2,18.7 38.2,18.7 40.1,18.7 42.1,22.3 44.1,23.4 46.0,23.4 48.0,23.4 49.9,22.0 51.9,21.3 53.8,25.1 55.8,32.3 57.7,28.6 59.7,28.6 61.7,28.6 63.6,37.0 65.6,37.0 67.5,33.6 69.5,28.8 71.4,30.2 73.4,30.2 75.3,30.2 77.3,30.2 79.2,23.3 81.2,23.2 83.2,11.3 85.1,12.9 87.1,12.9 89.0,12.9 91.0,12.3 92.9,10.4 94.9,11.5 96.8,8.9 98.8,8.8 100.8,8.8 102.7,8.8 104.7,8.5 106.6,9.1 108.6,9.8 110.5,11.4 112.5,10.7 114.4,10.7 116.4,10.7 118.3,10.6 120.3,10.6 122.3,11.0 124.2,10.7 126.2,6.0 128.1,6.0 130.1,6.0 132.0,5.5 134.0,5.0 135.9,5.5 137.9,5.3 139.9,7.1 141.8,7.1 143.8,7.1 145.7,6.2 147.7,6.0 149.6,6.1 151.6,6.3 153.5,4.6 155.5,4.6 157.4,4.6 159.4,4.6 161.4,3.6 163.3,3.0 165.3,3.4 167.2,3.3 169.2,3.3 171.1,3.3 173.1,3.7 175.0,3.7 177.0,3.7 177.0,37.0" fill="#8e1b1b" opacity=".13"/>
+  <polyline points="3.0,14.0 5.0,14.0 6.9,14.0 8.9,15.5 10.8,13.7 12.8,13.8 14.7,14.3 16.7,13.0 18.6,13.0 20.6,13.0 22.6,13.0 24.5,14.6 26.5,18.0 28.4,20.0 30.4,18.7 32.3,18.7 34.3,18.7 36.2,18.7 38.2,18.7 40.1,18.7 42.1,22.3 44.1,23.4 46.0,23.4 48.0,23.4 49.9,22.0 51.9,21.3 53.8,25.1 55.8,32.3 57.7,28.6 59.7,28.6 61.7,28.6 63.6,37.0 65.6,37.0 67.5,33.6 69.5,28.8 71.4,30.2 73.4,30.2 75.3,30.2 77.3,30.2 79.2,23.3 81.2,23.2 83.2,11.3 85.1,12.9 87.1,12.9 89.0,12.9 91.0,12.3 92.9,10.4 94.9,11.5 96.8,8.9 98.8,8.8 100.8,8.8 102.7,8.8 104.7,8.5 106.6,9.1 108.6,9.8 110.5,11.4 112.5,10.7 114.4,10.7 116.4,10.7 118.3,10.6 120.3,10.6 122.3,11.0 124.2,10.7 126.2,6.0 128.1,6.0 130.1,6.0 132.0,5.5 134.0,5.0 135.9,5.5 137.9,5.3 139.9,7.1 141.8,7.1 143.8,7.1 145.7,6.2 147.7,6.0 149.6,6.1 151.6,6.3 153.5,4.6 155.5,4.6 157.4,4.6 159.4,4.6 161.4,3.6 163.3,3.0 165.3,3.4 167.2,3.3 169.2,3.3 171.1,3.3 173.1,3.7 175.0,3.7 177.0,3.7" fill="none" stroke="#8e1b1b" stroke-width="1.6"
+            stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="177.0" cy="3.7" r="2.4" fill="#8e1b1b"/>
+</svg>
+  <div class="dims"><div class="dim"><span class="n">日经20日波动率</span><span class="bar"><i style="width:94%;background:hsl(11,62%,36%)"></i></span><span class="v">94</span></div><div class="dim"><span class="n">日经回撤60日</span><span class="bar"><i style="width:97%;background:hsl(6,62%,35%)"></i></span><span class="v">97</span></div></div>
+</div><div class="card" style="--c:#e07b39">
+  <div class="ch"><span class="mname">加密</span>
+    <span class="band">紧张</span></div>
+  <svg class="gauge" viewBox="0 0 120 70" aria-label="score 83">
+  <path d="M18,60 A42,42 0 0 1 102,60" fill="none" stroke="#1c2740" stroke-width="9"
+        stroke-linecap="round"/>
+  <path d="M18,60 A42,42 0 0 1 102,60" fill="none" stroke="#e07b39" stroke-width="9"
+        stroke-linecap="round" stroke-dasharray="109.2 131.9"
+        style="transition:stroke-dasharray .3s"/>
+  <text x="60" y="54" text-anchor="middle" class="gnum">83</text>
+  <text x="60" y="66" text-anchor="middle" class="gsub">恐慌分</text>
+</svg>
+  <svg class="spark" viewBox="0 0 180 40" preserveAspectRatio="none">
+  <polygon points="3.0,37.0 3.0,26.3 5.0,25.4 6.9,25.5 8.9,24.0 10.8,24.6 12.8,26.3 14.7,32.0 16.7,29.5 18.6,30.9 20.6,31.1 22.6,29.5 24.5,30.6 26.5,26.5 28.4,27.3 30.4,25.0 32.3,29.1 34.3,29.1 36.2,24.8 38.2,29.6 40.1,26.9 42.1,27.5 44.1,27.5 46.0,29.9 48.0,27.2 49.9,30.3 51.9,29.4 53.8,28.5 55.8,30.8 57.7,29.1 59.7,26.8 61.7,26.0 63.6,29.3 65.6,31.6 67.5,28.5 69.5,28.8 71.4,27.5 73.4,28.7 75.3,35.1 77.3,37.0 79.2,33.9 81.2,34.5 83.2,32.4 85.1,34.5 87.1,32.9 89.0,32.4 91.0,33.5 92.9,32.4 94.9,34.2 96.8,34.2 98.8,29.2 100.8,30.8 102.7,31.5 104.7,30.0 106.6,29.8 108.6,32.3 110.5,29.3 112.5,23.6 114.4,23.8 116.4,25.4 118.3,26.0 120.3,21.7 122.3,22.3 124.2,22.3 126.2,15.7 128.1,14.0 130.1,15.9 132.0,17.0 134.0,18.8 135.9,18.0 137.9,16.0 139.9,9.8 141.8,5.0 143.8,3.0 145.7,3.4 147.7,4.4 149.6,4.6 151.6,4.2 153.5,4.0 155.5,3.8 157.4,3.1 159.4,3.2 161.4,4.8 163.3,7.5 165.3,5.9 167.2,6.8 169.2,5.6 171.1,5.9 173.1,9.2 175.0,6.9 177.0,7.5 177.0,37.0" fill="#e07b39" opacity=".13"/>
+  <polyline points="3.0,26.3 5.0,25.4 6.9,25.5 8.9,24.0 10.8,24.6 12.8,26.3 14.7,32.0 16.7,29.5 18.6,30.9 20.6,31.1 22.6,29.5 24.5,30.6 26.5,26.5 28.4,27.3 30.4,25.0 32.3,29.1 34.3,29.1 36.2,24.8 38.2,29.6 40.1,26.9 42.1,27.5 44.1,27.5 46.0,29.9 48.0,27.2 49.9,30.3 51.9,29.4 53.8,28.5 55.8,30.8 57.7,29.1 59.7,26.8 61.7,26.0 63.6,29.3 65.6,31.6 67.5,28.5 69.5,28.8 71.4,27.5 73.4,28.7 75.3,35.1 77.3,37.0 79.2,33.9 81.2,34.5 83.2,32.4 85.1,34.5 87.1,32.9 89.0,32.4 91.0,33.5 92.9,32.4 94.9,34.2 96.8,34.2 98.8,29.2 100.8,30.8 102.7,31.5 104.7,30.0 106.6,29.8 108.6,32.3 110.5,29.3 112.5,23.6 114.4,23.8 116.4,25.4 118.3,26.0 120.3,21.7 122.3,22.3 124.2,22.3 126.2,15.7 128.1,14.0 130.1,15.9 132.0,17.0 134.0,18.8 135.9,18.0 137.9,16.0 139.9,9.8 141.8,5.0 143.8,3.0 145.7,3.4 147.7,4.4 149.6,4.6 151.6,4.2 153.5,4.0 155.5,3.8 157.4,3.1 159.4,3.2 161.4,4.8 163.3,7.5 165.3,5.9 167.2,6.8 169.2,5.6 171.1,5.9 173.1,9.2 175.0,6.9 177.0,7.5" fill="none" stroke="#e07b39" stroke-width="1.6"
+            stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="177.0" cy="7.5" r="2.4" fill="#e07b39"/>
+</svg>
+  <div class="dims"><div class="dim"><span class="n">恐慌贪婪(反向)</span><span class="bar"><i style="width:92%;background:hsl(15,62%,37%)"></i></span><span class="v">92</span></div><div class="dim"><span class="n">BTC20日波动率</span><span class="bar"><i style="width:68%;background:hsl(64,62%,47%)"></i></span><span class="v">68</span></div></div>
+</div></div></section>
+<section><h2>维度分布 <small>每一个点是一个维度</small></h2>
+<svg class="dotplot" viewBox="0 0 900 278" role="img" aria-label="各市场维度分位分布">
+<rect x="72.0" y="28" width="251.2" height="246.0" fill="#2e9e6b" opacity=".055"/>
+<rect x="605.8" y="28" width="94.2" height="246.0" fill="#d64545" opacity=".085"/>
+<text x="652.9" y="18" text-anchor="middle" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#b06060">恐慌区</text>
+<text x="197.6" y="18" text-anchor="middle" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#4a7d65">平静区</text>
+<text x="72.0" y="24" text-anchor="middle" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">0</text>
+<line x1="72.0" y1="30" x2="72.0" y2="274.0" stroke="#2a3a5c" stroke-width="1"/>
+<text x="229.0" y="24" text-anchor="middle" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">25</text>
+<line x1="229.0" y1="30" x2="229.0" y2="274.0" stroke="#1c2740" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="386.0" y="24" text-anchor="middle" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">50</text>
+<line x1="386.0" y1="30" x2="386.0" y2="274.0" stroke="#2a3a5c" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="543.0" y="24" text-anchor="middle" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">75</text>
+<line x1="543.0" y1="30" x2="543.0" y2="274.0" stroke="#1c2740" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="700.0" y="24" text-anchor="middle" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">100</text>
+<line x1="700.0" y1="30" x2="700.0" y2="274.0" stroke="#2a3a5c" stroke-width="1"/>
+<rect x="0" y="40.0" width="900" height="46.0" fill="#101828" opacity=".55"/>
+<text x="4" y="61.0" style="font:12.5px -apple-system,PingFang SC,sans-serif;fill:#e6ecf7;font-weight:600">美股</text>
+<circle cx="270.5" cy="63.0" r="6" fill="#4e8ef7" stroke="#0b1020" stroke-width="1.2"><title>VVIX：分位 32（波动率）</title></circle>
+<circle cx="444.1" cy="63.0" r="6" fill="#5fb4c9" stroke="#0b1020" stroke-width="1.2"><title>10Y已实现波动率：分位 59（利率）</title></circle>
+<circle cx="532.2" cy="63.0" r="6" fill="#f2a33c" stroke="#0b1020" stroke-width="1.2"><title>VIX/VIX3M：分位 73（期限）</title></circle>
+<circle cx="555.5" cy="63.0" r="6" fill="#4e8ef7" stroke="#0b1020" stroke-width="1.2"><title>VIX：分位 77（波动率）</title></circle>
+<circle cx="559.6" cy="51.0" r="6" fill="#b06bf2" stroke="#0b1020" stroke-width="1.2"><title>SKEW：分位 78（尾部）</title></circle>
+<circle cx="655.1" cy="63.0" r="10" fill="none" stroke="#e05c5c" stroke-width="1" stroke-opacity=".28"/>
+<circle cx="655.1" cy="63.0" r="6" fill="#e05c5c" stroke="#0b1020" stroke-width="1.2"><title>标普回撤60日：分位 93（回撤）</title></circle>
+<circle cx="682.6" cy="63.0" r="10" fill="none" stroke="#4e8ef7" stroke-width="1" stroke-opacity=".28"/>
+<circle cx="682.6" cy="63.0" r="6" fill="#4e8ef7" stroke="#0b1020" stroke-width="1.2"><title>标普20日波动率：分位 97（波动率）</title></circle>
+<text x="710.0" y="66.5" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#8fa0bb">标普20日波动率 97</text>
+<text x="894" y="69.0" text-anchor="end" style="font:700 18px ui-monospace,Menlo,monospace;fill:#c9a227">73</text>
+<text x="856" y="68.0" text-anchor="end" style="font:10px -apple-system,PingFang SC,sans-serif;fill:#64748b">偏谨慎</text>
+<text x="4" y="107.0" style="font:12.5px -apple-system,PingFang SC,sans-serif;fill:#e6ecf7;font-weight:600">A股</text>
+<text x="4" y="122.0" style="font:9px -apple-system,PingFang SC,sans-serif;fill:#64748b">缺 2 维</text>
+<circle cx="616.1" cy="109.0" r="10" fill="none" stroke="#4e8ef7" stroke-width="1" stroke-opacity=".28"/>
+<circle cx="616.1" cy="109.0" r="6" fill="#4e8ef7" stroke="#0b1020" stroke-width="1.2"><title>上证20日波动率：分位 87（波动率）</title></circle>
+<circle cx="616.1" cy="97.0" r="10" fill="none" stroke="#e05c5c" stroke-width="1" stroke-opacity=".28"/>
+<circle cx="616.1" cy="97.0" r="6" fill="#e05c5c" stroke="#0b1020" stroke-width="1.2"><title>上证回撤60日：分位 87（回撤）</title></circle>
+<text x="710.0" y="112.5" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#8fa0bb">上证20日波动率 87</text>
+<text x="894" y="115.0" text-anchor="end" style="font:700 18px ui-monospace,Menlo,monospace;fill:#d64545">87</text>
+<text x="856" y="114.0" text-anchor="end" style="font:10px -apple-system,PingFang SC,sans-serif;fill:#64748b">恐慌</text>
+<rect x="0" y="132.0" width="900" height="46.0" fill="#101828" opacity=".55"/>
+<text x="4" y="153.0" style="font:12.5px -apple-system,PingFang SC,sans-serif;fill:#e6ecf7;font-weight:600">港股</text>
+<circle cx="568.8" cy="155.0" r="6" fill="#4e8ef7" stroke="#0b1020" stroke-width="1.2"><title>恒指20日波动率：分位 79（波动率）</title></circle>
+<circle cx="583.7" cy="155.0" r="6" fill="#e05c5c" stroke="#0b1020" stroke-width="1.2"><title>恒指回撤60日：分位 81（回撤）</title></circle>
+<text x="710.0" y="158.5" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#8fa0bb">恒指回撤60日 81</text>
+<text x="894" y="161.0" text-anchor="end" style="font:700 18px ui-monospace,Menlo,monospace;fill:#e07b39">80</text>
+<text x="856" y="160.0" text-anchor="end" style="font:10px -apple-system,PingFang SC,sans-serif;fill:#64748b">紧张</text>
+<text x="4" y="199.0" style="font:12.5px -apple-system,PingFang SC,sans-serif;fill:#e6ecf7;font-weight:600">日股</text>
+<circle cx="665.1" cy="201.0" r="10" fill="none" stroke="#4e8ef7" stroke-width="1" stroke-opacity=".28"/>
+<circle cx="665.1" cy="201.0" r="6" fill="#4e8ef7" stroke="#0b1020" stroke-width="1.2"><title>日经20日波动率：分位 94（波动率）</title></circle>
+<circle cx="680.1" cy="201.0" r="10" fill="none" stroke="#e05c5c" stroke-width="1" stroke-opacity=".28"/>
+<circle cx="680.1" cy="201.0" r="6" fill="#e05c5c" stroke="#0b1020" stroke-width="1.2"><title>日经回撤60日：分位 97（回撤）</title></circle>
+<text x="710.0" y="204.5" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#8fa0bb">日经回撤60日 97</text>
+<text x="894" y="207.0" text-anchor="end" style="font:700 18px ui-monospace,Menlo,monospace;fill:#8e1b1b">96</text>
+<text x="856" y="206.0" text-anchor="end" style="font:10px -apple-system,PingFang SC,sans-serif;fill:#64748b">极度恐慌</text>
+<rect x="0" y="224.0" width="900" height="46.0" fill="#101828" opacity=".55"/>
+<text x="4" y="245.0" style="font:12.5px -apple-system,PingFang SC,sans-serif;fill:#e6ecf7;font-weight:600">加密</text>
+<circle cx="500.2" cy="247.0" r="6" fill="#4e8ef7" stroke="#0b1020" stroke-width="1.2"><title>BTC20日波动率：分位 68（波动率）</title></circle>
+<circle cx="652.7" cy="247.0" r="10" fill="none" stroke="#e0c341" stroke-width="1" stroke-opacity=".28"/>
+<circle cx="652.7" cy="247.0" r="6" fill="#e0c341" stroke="#0b1020" stroke-width="1.2"><title>恐慌贪婪(反向)：分位 92（情绪）</title></circle>
+<text x="710.0" y="250.5" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#8fa0bb">恐慌贪婪(反向) 92</text>
+<text x="894" y="253.0" text-anchor="end" style="font:700 18px ui-monospace,Menlo,monospace;fill:#e07b39">83</text>
+<text x="856" y="252.0" text-anchor="end" style="font:10px -apple-system,PingFang SC,sans-serif;fill:#64748b">紧张</text>
+</svg>
+<div class="legend"><span><i style="background:#4e8ef7"></i>波动率</span><span><i style="background:#b06bf2"></i>尾部</span><span><i style="background:#f2a33c"></i>期限</span><span><i style="background:#e05c5c"></i>回撤</span><span><i style="background:#3fbf8f"></i>广度</span><span><i style="background:#e0c341"></i>情绪</span><span><i style="background:#5fb4c9"></i>利率</span></div>
+<div class="cap">横轴 = 该指标的历史分位（0 最平静，100 最恐慌），竖线是 0/50/100 参考线；
+颜色 = 维度族。同一市场上位置越靠右、且点越多的族，就是这次恐慌的主因。
+标灰的「缺 N 维」表示该维度样本还不够、暂时出不了分位。</div></section>
+<section><h2>恐慌 × 估值 <small>两个轴都是 0–100 分位</small></h2>
+<svg class="quad" viewBox="0 0 900 420" role="img" aria-label="恐慌与估值四象限">
+<rect x="62.0" y="36.0" width="407.0" height="168.0" fill="#8e1b1b" opacity=".07"/>
+<rect x="469.0" y="36.0" width="407.0" height="168.0" fill="#d64545" opacity=".10"/>
+<rect x="62.0" y="204.0" width="407.0" height="168.0" fill="#2e9e6b" opacity=".06"/>
+<rect x="469.0" y="204.0" width="407.0" height="168.0" fill="#3fbf8f" opacity=".09"/>
+<line x1="469.0" y1="36.0" x2="469.0" y2="372.0" stroke="#2a3a5c" stroke-dasharray="4 4"/>
+<line x1="62.0" y1="204.0" x2="876.0" y2="204.0" stroke="#2a3a5c" stroke-dasharray="4 4"/>
+<text x="265.5" y="52.0" text-anchor="middle" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#b06b6b;opacity:.85">平静 · 偏贵</text>
+<text x="672.5" y="52.0" text-anchor="middle" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#e08888;opacity:.85">恐慌 · 偏贵（最差）</text>
+<text x="265.5" y="362.0" text-anchor="middle" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#6fa88e;opacity:.85">平静 · 偏便宜</text>
+<text x="672.5" y="362.0" text-anchor="middle" style="font:9.5px -apple-system,PingFang SC,sans-serif;fill:#66c69c;opacity:.85">恐慌 · 偏便宜（机会）</text>
+<line x1="62.0" y1="372.0" x2="876.0" y2="372.0" stroke="#3a4a6a"/>
+<line x1="62.0" y1="36.0" x2="62.0" y2="372.0" stroke="#3a4a6a"/>
+<text x="62.0" y="388.0" text-anchor="middle" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">0</text>
+<text x="54.0" y="375.5" text-anchor="end" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">0</text>
+<text x="469.0" y="388.0" text-anchor="middle" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">50</text>
+<text x="54.0" y="207.5" text-anchor="end" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">50</text>
+<text x="876.0" y="388.0" text-anchor="middle" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">100</text>
+<text x="54.0" y="39.5" text-anchor="end" style="font:10px ui-monospace,Menlo,monospace;fill:#64748b">100</text>
+<text x="469.0" y="410.0" text-anchor="middle" style="font:11px -apple-system,PingFang SC,sans-serif;fill:#9aa8bf">恐慌分 →（越右越恐慌）</text>
+<text x="14" y="204.0" text-anchor="middle" transform="rotate(-90 14 204.0)" style="font:11px -apple-system,PingFang SC,sans-serif;fill:#9aa8bf">估值分位 →（越上越贵）</text>
+<circle cx="652.2" cy="287.5" r="7.5" fill="#e6ecf7" stroke="#0b1020" stroke-width="1.5"/>
+<circle cx="652.2" cy="287.5" r="3" fill="#0b1020"/>
+<text x="668.2" y="291.5" text-anchor="start" style="font:12px -apple-system,PingFang SC,sans-serif;fill:#e6ecf7;font-weight:600">美股</text>
+<text x="668.2" y="303.5" text-anchor="start" style="font:10px ui-monospace,Menlo,monospace;fill:#8fa0bb">PE 22.9 · 分位 25</text>
+<text x="668.2" y="315.5" text-anchor="start" style="font:9.5px ui-monospace,Menlo,monospace;fill:#7f8ea8">ERP -0.6%</text>
+<circle cx="767.3" cy="139.6" r="7.5" fill="#e6ecf7" stroke="#0b1020" stroke-width="1.5"/>
+<circle cx="767.3" cy="139.6" r="3" fill="#0b1020"/>
+<text x="751.3" y="143.6" text-anchor="end" style="font:12px -apple-system,PingFang SC,sans-serif;fill:#e6ecf7;font-weight:600">A股</text>
+<text x="751.3" y="155.6" text-anchor="end" style="font:10px ui-monospace,Menlo,monospace;fill:#8fa0bb">PE 13.6 · 分位 69</text>
+<circle cx="715.6" cy="224.3" r="7.5" fill="#e6ecf7" stroke="#0b1020" stroke-width="1.5"/>
+<circle cx="715.6" cy="224.3" r="3" fill="#0b1020"/>
+<text x="731.6" y="228.3" text-anchor="start" style="font:12px -apple-system,PingFang SC,sans-serif;fill:#e6ecf7;font-weight:600">港股</text>
+<text x="731.6" y="240.3" text-anchor="start" style="font:10px ui-monospace,Menlo,monospace;fill:#8fa0bb">PE 10.2 · 分位 44</text>
+<text x="731.6" y="252.3" text-anchor="start" style="font:9.5px ui-monospace,Menlo,monospace;fill:#7f8ea8">ERP +4.8%</text>
+</svg>
+<div class="cap">横轴是情绪（恐慌分），纵轴是价格（该市场估值在自身历史里的分位，越高越贵）。
+<b>恐慌且偏便宜</b>（右下）才是机会；<b>恐慌但偏贵</b>（右上）是跌了还没跌到位。
+估值只对沪深300 / 恒生 / 标普500 有数据，其余市场不落点。</div></section>
+<section id="opp"><h2>机会窗 <small>恐慌 × 估值 → 一个排序键；不是收益预测</small></h2>
+<div class="opphead opp"><b>机会区 2 个：美股、港股</b><br>排第一的是 <b>美股</b>：恐慌给了折价（恐慌 73 · 估值 25 分位 · 机会窗 74）。流动性 <b>美元偏紧 · 中国偏紧</b>。</div>
+<table><thead><tr><th>市场</th><th class="num">恐慌分</th><th class="num">PE</th>
+<th class="num">估值分位 PE/PB</th><th class="num">背离</th><th class="num">ERP（分位）</th>
+<th class="num">盈利同比（分位）</th><th class="num">机会窗</th><th>判定</th></tr></thead>
+<tbody><tr class="opprow r-opp" data-market="us" data-divergence="hi_e"><td>美股</td><td class="num" style="color:#c9a227;font-weight:600">73<span class="mini">偏谨慎</span></td><td class="num">22.87</td><td class="num"><span class="tag" style="background:hsl(150,62%,64%);color:#08101f;font-weight:600">25</span><span class="mini">PB 84</span><span class="mini">10年</span></td><td class="num"><span style="color:var(--warn);font-weight:600">盈利高位型</span><span class="mini">-59</span></td><td class="num">-0.56%<span class="mini">36</span></td><td class="num">—</td><td class="num"><span class="obar"><i style="width:74%;background:#2e9e6b"></i></span>74</td><td class="zone" style="color:#2e9e6b">机会区</td></tr><tr class="opprow r-opp" data-market="hk" data-divergence=""><td>港股</td><td class="num" style="color:#e07b39;font-weight:600">80<span class="mini">紧张</span></td><td class="num">10.23</td><td class="num"><span class="tag" style="background:hsl(112,62%,56%);color:#08101f;font-weight:600">44</span><span class="mini">PB 38</span><span class="mini">10年</span></td><td class="num">—</td><td class="num">+4.85%<span class="mini">25</span></td><td class="num">—</td><td class="num"><span class="obar"><i style="width:68%;background:#2e9e6b"></i></span>68</td><td class="zone" style="color:#2e9e6b">机会区</td></tr><tr class="opprow r-trap" data-market="cn" data-divergence="low_e"><td>A股</td><td class="num" style="color:#d64545;font-weight:600">87<span class="mini">恐慌</span></td><td class="num">13.64</td><td class="num"><span class="tag" style="background:hsl(62,62%,46%);color:#ffffff;font-weight:600">69</span><span class="mini">PB 26</span><span class="mini">10年</span></td><td class="num"><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+43</span></td><td class="num">—</td><td class="num">-1.2%<span class="mini">8</span></td><td class="num"><span class="obar"><i style="width:59%;background:#d64545"></i></span>59</td><td class="zone" style="color:#d64545">陷阱区</td></tr></tbody></table>
+<div class="two" style="margin-top:14px">
+<div class="note"><b>兑现条件 · 美股</b><ul><li>流动性偏紧（美元 2/3、中国 3/4）：折价可能继续扩大，兑现要等</li><li>估值背离（PE 25 分位 vs PB 84 分位，差 -59）：盈利高位型盈利在顶部，PE 被抬高的盈利压低——便宜可能来自分母，不是价格</li><li>ERP -0.56%（36 分位）：相对债券的补偿偏薄</li></ul></div>
+<div class="note" style="border-left-color:var(--bad)"><b>什么会让它失效</b><ul><li>估值分位回到 50 上方（价格修复完成）</li><li>盈利能力回归中位（现在的高 ROE 是周期的，不是结构的）</li><li>ERP 分位掉到 25 以下（相对债券失去补偿）</li></ul></div>
+</div>
+<div class="cap">机会窗 = 0.5×恐慌分 + 0.5×(100−估值分位)：<b>只用来排序</b>，没有回测过，
+也不是收益预测。它刻意<b>不含</b>流动性与盈利——那两项决定「能不能兑现」，
+写在左边的条件里。判定用「恐慌 ≥60 / 估值分位 &lt;50」切四个区：
+机会（恐慌且便宜）、陷阱（恐慌但贵）、等待（便宜但没人怕）、回避（又贵又不慌）。<br>
+<b>估值分位写成 PE / PB 两个数，两者同源同窗</b>（周频，约 10 年），所以能相减：
+<b>背离 = PE 分位 − PB 分位</b>，读的是盈利相对净资产的位置（PE = PB / ROE）。
+差值为正说明 ROE 在历史低位——这时「贵」可能是盈利在谷底，不是价格在高处；
+差值为负则相反，便宜可能来自盈利在顶部。超过 ±25 就必须标出来（G10-b 判）。
+它<b>不进</b>机会窗排序键：那两项决定「该不该看」，背离决定「看到的是不是真的」。</div></section>
+<section id="sectors"><h2>板块机会 <small>63 个指数的横截面（行业 + 宽基）；不是选股信号</small></h2><div class="opphead wait"><b>共 63 个指数 · 低估 19 · 背离 26（谷底 19、高位 7）</b><br>最便宜的是 <b>中国互联</b>：PE 分位 <b>0</b>（低估），ROE 11.7%、股息率 1.38%。窗口 10年/6年/7年/8年/9年。</div><table><thead><tr><th>指数</th><th>市场</th><th>类型</th><th class="num">主看</th><th class="num">分位</th><th>档</th><th class="num">ROE</th><th class="num">股息率</th><th>背离</th><th class="num">数据日</th></tr></thead><tbody><tr class="secrow" data-sector="CSIH11136" data-divergence=""><td>中国互联</td><td class="mini">中概</td><td class="mini">成长</td><td class="num">PE 14.28倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">0</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">11.7%</td><td class="num">1.38%</td><td>口径一致</td><td class="num mini">2026-12-01</td></tr><tr class="secrow" data-sector="CSIH30533" data-divergence=""><td>中概互联50</td><td class="mini">中概</td><td class="mini">成长</td><td class="num">PE 12.96倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">0</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">12.5%</td><td class="num">1.37%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399701" data-divergence="low_e"><td>基本面60</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 1.72</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">1</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">9.2%</td><td class="num">3.13%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+32</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399975" data-divergence=""><td>证券公司</td><td class="mini">A股</td><td class="mini">金融</td><td class="num">PB 1.11</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">2</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">9.3%</td><td class="num">2.41%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="HKHSSCNE" data-divergence=""><td>新经济</td><td class="mini">港股</td><td class="mini">成长</td><td class="num">PE 17.70倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">2</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">12.0%</td><td class="num">1.28%</td><td>口径一致</td><td class="num mini">2026-12-01</td></tr><tr class="secrow" data-sector="HKHSTECH" data-divergence=""><td>恒生科技</td><td class="mini">港股</td><td class="mini">成长</td><td class="num">PE 16.76倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">2</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">10.8%</td><td class="num">1.33%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSIH30094" data-divergence=""><td>消费红利</td><td class="mini">A股</td><td class="mini">消费</td><td class="num">PB 3.76</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">6</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">16.7%</td><td class="num">4.05%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399006" data-divergence=""><td>创业板指</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 27.95倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">8</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">14.1%</td><td class="num">1.26%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399393" data-divergence=""><td>国证地产</td><td class="mini">A股</td><td class="mini">周期</td><td class="num">PB 0.71</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">8</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">—</td><td class="num">1.32%</td><td>—</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399610" data-divergence="hi_e"><td>TMT50</td><td class="mini">A股</td><td class="mini">成长</td><td class="num">PE 26.12倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">8</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">15.6%</td><td class="num">1.04%</td><td><span style="color:var(--warn);font-weight:600">盈利高位型</span><span class="mini">-44</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSI931087" data-divergence="hi_e"><td>科技龙头</td><td class="mini">A股</td><td class="mini">成长</td><td class="num">PE 30.61倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">8</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">17.3%</td><td class="num">0.77%</td><td><span style="color:var(--warn);font-weight:600">盈利高位型</span><span class="mini">-40</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399989" data-divergence=""><td>中证医疗</td><td class="mini">A股</td><td class="mini">成长</td><td class="num">PE 26.70倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">9</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">12.3%</td><td class="num">1.42%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000991" data-divergence=""><td>全指医药</td><td class="mini">A股</td><td class="mini">成长</td><td class="num">PE 27.86倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">9</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">10.2%</td><td class="num">1.96%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399702" data-divergence="low_e"><td>基本面120</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 1.82</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">10</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">9.0%</td><td class="num">2.68%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+31</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000978" data-divergence=""><td>医药100</td><td class="mini">A股</td><td class="mini">成长</td><td class="num">PE 28.15倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">14</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">10.4%</td><td class="num">1.94%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSI931079" data-divergence="hi_e"><td>5G通讯</td><td class="mini">A股</td><td class="mini">成长</td><td class="num">PE 26.55倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">16</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">16.2%</td><td class="num">0.93%</td><td><span style="color:var(--warn);font-weight:600">盈利高位型</span><span class="mini">-45</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000993" data-divergence="hi_e"><td>全指信息</td><td class="mini">A股</td><td class="mini">成长</td><td class="num">PE 40.02倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">16</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">12.3%</td><td class="num">0.75%</td><td><span style="color:var(--warn);font-weight:600">盈利高位型</span><span class="mini">-68</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="NDX" data-divergence="hi_e"><td>纳指100</td><td class="mini">美股</td><td class="mini">宽基</td><td class="num">PE 25.97倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">17</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">31.0%</td><td class="num">0.51%</td><td><span style="color:var(--warn);font-weight:600">盈利高位型</span><span class="mini">-39</span></td><td class="num mini">2026-12-01</td></tr><tr class="secrow" data-sector="SZ399812" data-divergence=""><td>养老产业</td><td class="mini">A股</td><td class="mini">成长</td><td class="num">PE 15.08倍</td><td class="num"><span class="tag" style="background:#e3f3ea;color:#1b6b45;font-weight:600">19</span></td><td><span class="tag" style="background:#e3f3ea;color:#1b6b45">低估</span></td><td class="num">11.0%</td><td class="num">2.78%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399417" data-divergence=""><td>新能源车</td><td class="mini">A股</td><td class="mini">周期</td><td class="num">PB 2.35</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">20</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">14.2%</td><td class="num">2.03%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399330" data-divergence=""><td>深证100</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 20.84倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">24</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">11.2%</td><td class="num">2.26%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSI930652" data-divergence="hi_e"><td>中证电子</td><td class="mini">A股</td><td class="mini">成长</td><td class="num">PE 37.66倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">25</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">13.2%</td><td class="num">0.76%</td><td><span style="color:var(--warn);font-weight:600">盈利高位型</span><span class="mini">-56</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SP500" data-divergence="hi_e"><td>标普500</td><td class="mini">美股</td><td class="mini">宽基</td><td class="num">PE 22.87倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">25</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">22.6%</td><td class="num">1.09%</td><td><span style="color:var(--warn);font-weight:600">盈利高位型</span><span class="mini">-59</span></td><td class="num mini">2026-12-01</td></tr><tr class="secrow" data-sector="SH000989" data-divergence=""><td>全指可选</td><td class="mini">A股</td><td class="mini">消费</td><td class="num">PE 21.37倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">26</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">9.0%</td><td class="num">2.83%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399396" data-divergence=""><td>国证食品</td><td class="mini">A股</td><td class="mini">消费</td><td class="num">PE 23.40倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">27</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">15.9%</td><td class="num">3.73%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399997" data-divergence=""><td>中证白酒</td><td class="mini">A股</td><td class="mini">消费</td><td class="num">PE 23.19倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">28</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">18.8%</td><td class="num">4.08%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399001" data-divergence=""><td>深证成指</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 24.74倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">34</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">9.0%</td><td class="num">1.90%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399967" data-divergence=""><td>中证军工</td><td class="mini">A股</td><td class="mini">周期</td><td class="num">PB 2.88</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">35</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">5.4%</td><td class="num">0.79%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000827" data-divergence="low_e"><td>中证环保</td><td class="mini">A股</td><td class="mini">周期</td><td class="num">PE 25.39倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">37</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">8.1%</td><td class="num">2.21%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+30</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000932" data-divergence="low_e"><td>主要消费</td><td class="mini">A股</td><td class="mini">消费</td><td class="num">PE 27.70倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">40</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">13.1%</td><td class="num">3.60%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+34</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="HSFML25" data-divergence=""><td>香港大盘</td><td class="mini">港股</td><td class="mini">宽基</td><td class="num">PE 8.90倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">43</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">10.1%</td><td class="num">3.54%</td><td>口径一致</td><td class="num mini">2026-12-01</td></tr><tr class="secrow" data-sector="SZ399550" data-divergence="low_e"><td>央视50</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 1.08</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">44</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">9.7%</td><td class="num">3.96%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+49</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="HKHSI" data-divergence=""><td>恒生指数</td><td class="mini">港股</td><td class="mini">宽基</td><td class="num">PE 10.23倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">44</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">10.1%</td><td class="num">3.64%</td><td>口径一致</td><td class="num mini">2026-12-01</td></tr><tr class="secrow" data-sector="SZ399971" data-divergence="low_e"><td>中证传媒</td><td class="mini">A股</td><td class="mini">成长</td><td class="num">PE 33.70倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">45</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">6.2%</td><td class="num">1.98%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+26</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000852" data-divergence="low_e"><td>中证1000</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 37.37倍</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">47</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">5.2%</td><td class="num">1.31%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+35</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000925" data-divergence="low_e"><td>基本面50</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 1.02</td><td class="num"><span class="tag" style="background:#eef6ee;color:#2f6b3a;font-weight:600">47</span></td><td><span class="tag" style="background:#eef6ee;color:#2f6b3a">合理偏低</span></td><td class="num">9.9%</td><td class="num">4.06%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+38</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000170" data-divergence=""><td>50AH优选</td><td class="mini">港股</td><td class="mini">宽基</td><td class="num">PE 9.67倍</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">50</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">11.7%</td><td class="num">3.34%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSI931142" data-divergence=""><td>东证竞争</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 2.09</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">51</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">14.8%</td><td class="num">2.88%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="GDAXI" data-divergence=""><td>德国DAX</td><td class="mini">欧洲</td><td class="mini">宽基</td><td class="num">PE 17.76倍</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">52</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">9.7%</td><td class="num">0.10%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSI930782" data-divergence=""><td>500低波</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 1.48</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">54</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">7.6%</td><td class="num">2.76%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SPCQVCP" data-divergence=""><td>标普质量</td><td class="mini">美股</td><td class="mini">红利</td><td class="num">PB 2.78</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">57</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">17.8%</td><td class="num">2.08%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399324" data-divergence=""><td>深证红利</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 2.32</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">57</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">15.1%</td><td class="num">4.03%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000919" data-divergence="low_e"><td>300价值</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 0.95</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">58</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">9.6%</td><td class="num">4.17%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+31</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="HKHSCEI" data-divergence="low_e"><td>国企指数</td><td class="mini">港股</td><td class="mini">宽基</td><td class="num">PE 9.13倍</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">59</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">9.5%</td><td class="num">3.37%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+36</span></td><td class="num mini">2026-12-01</td></tr><tr class="secrow" data-sector="SH000922" data-divergence=""><td>中证红利</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 0.90</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">63</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">9.7%</td><td class="num">4.43%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSI931157" data-divergence=""><td>红利成长LV</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 0.88</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">63</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">11.0%</td><td class="num">4.63%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000905" data-divergence=""><td>中证500</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 27.98倍</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">63</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">7.3%</td><td class="num">1.66%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399986" data-divergence="low_e"><td>中证银行</td><td class="mini">A股</td><td class="mini">金融</td><td class="num">PB 0.75</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">64</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">9.5%</td><td class="num">4.50%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+35</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SPHCMSHP" data-divergence="low_e"><td>香港中小</td><td class="mini">港股</td><td class="mini">宽基</td><td class="num">PE 15.80倍</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">66</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">7.5%</td><td class="num">2.99%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+27</span></td><td class="num mini">2026-12-01</td></tr><tr class="secrow" data-sector="SPACEVCP" data-divergence=""><td>标普价值</td><td class="mini">美股</td><td class="mini">红利</td><td class="num">PB 0.77</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">66</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">11.0%</td><td class="num">4.42%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSI716567" data-divergence="low_e"><td>MSCI中国</td><td class="mini">中概</td><td class="mini">宽基</td><td class="num">PE 13.67倍</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">66</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">10.3%</td><td class="num">2.75%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+26</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSI930740" data-divergence="low_e"><td>300红利LV</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 0.94</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">66</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">9.4%</td><td class="num">4.17%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+29</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399317" data-divergence="low_e"><td>国证A指</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 19.34倍</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">68</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">8.2%</td><td class="num">2.17%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+41</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000300" data-divergence="low_e"><td>沪深300</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 13.64倍</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">69</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">9.9%</td><td class="num">2.95%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+43</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSIH30269" data-divergence=""><td>红利低波</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 0.93</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">71</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">10.0%</td><td class="num">4.50%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000015" data-divergence="low_e"><td>上证红利</td><td class="mini">A股</td><td class="mini">红利</td><td class="num">PB 0.93</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">71</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">9.8%</td><td class="num">4.35%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+27</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000688" data-divergence=""><td>科创50</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 103.90倍</td><td class="num"><span class="tag" style="background:#fbf3e3;color:#8a6a1d;font-weight:600">77</span></td><td><span class="tag" style="background:#fbf3e3;color:#8a6a1d">合理偏高</span></td><td class="num">6.7%</td><td class="num">0.27%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000010" data-divergence="low_e"><td>上证180</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 12.29倍</td><td class="num"><span class="tag" style="background:#fbe9e9;color:#a13030;font-weight:600">85</span></td><td><span class="tag" style="background:#fbe9e9;color:#a13030">高估</span></td><td class="num">9.9%</td><td class="num">3.22%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+44</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="935600" data-divergence=""><td>MSCI印度</td><td class="mini">印度</td><td class="mini">宽基</td><td class="num">PE 38.56倍</td><td class="num"><span class="tag" style="background:#fbe9e9;color:#a13030;font-weight:600">86</span></td><td><span class="tag" style="background:#fbe9e9;color:#a13030">高估</span></td><td class="num">13.5%</td><td class="num">0.89%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000903" data-divergence=""><td>中证100</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 16.14倍</td><td class="num"><span class="tag" style="background:#fbe9e9;color:#a13030;font-weight:600">89</span></td><td><span class="tag" style="background:#fbe9e9;color:#a13030">高估</span></td><td class="num">10.8%</td><td class="num">2.85%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SH000016" data-divergence="low_e"><td>上证50</td><td class="mini">A股</td><td class="mini">宽基</td><td class="num">PE 12.03倍</td><td class="num"><span class="tag" style="background:#fbe9e9;color:#a13030;font-weight:600">92</span></td><td><span class="tag" style="background:#fbe9e9;color:#a13030">高估</span></td><td class="num">10.5%</td><td class="num">3.45%</td><td><span style="color:var(--warn);font-weight:600">盈利谷底型</span><span class="mini">+29</span></td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="CSPSADRP" data-divergence=""><td>标普红利</td><td class="mini">美股</td><td class="mini">红利</td><td class="num">PB 1.23</td><td class="num"><span class="tag" style="background:#fbe9e9;color:#a13030;font-weight:600">92</span></td><td><span class="tag" style="background:#fbe9e9;color:#a13030">高估</span></td><td class="num">10.6%</td><td class="num">4.68%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr><tr class="secrow" data-sector="SZ399998" data-divergence=""><td>中证煤炭</td><td class="mini">A股</td><td class="mini">周期</td><td class="num">PB 1.78</td><td class="num"><span class="tag" style="background:#fbe9e9;color:#a13030;font-weight:600">94</span></td><td><span class="tag" style="background:#fbe9e9;color:#a13030">高估</span></td><td class="num">10.2%</td><td class="num">3.21%</td><td>口径一致</td><td class="num mini">2026-12-02</td></tr></tbody></table><div class="cap"><b>为什么每个板块前面写着 PE 或 PB：</b>同一个指数，PE 分位和 PB 分位能差 60 个点——中证煤炭两者一致（都贵），基本面60 是 PE 36 / PB 1.6（背离）。用一把尺子量全部，煤炭和券商都会判错方向。<br><b>「背离」= PE 分位 − PB 分位。它等于盈利相对净资产的位置</b>（PE = PB / ROE）：差值为正说明 ROE 在历史低位，价格没怎么跌，是分母掉下去了。这一条不带方向——<b>周期</b>行业在底部就是这样（该看），<b>成长</b>行业这样是价值陷阱的形状（该防），靠「类型」列区分。<br><b>这是候选池，不是结论：</b>分位只说明价格相对它自己的历史，不说明盈利会不会回来。<b>板块分位不进恐慌分，也不进上面的机会窗排序键</b>——那是市场层（5 个）的尺度，这里是横截面（63 个），混起来等于用一个 63 选 1 的数字去改 5 选 1 的结论。窗口 10年/6年/7年/8年/9年（周频），与上面日频的 756 日窗口不是一回事。</div></section>
+<section><h2>流动性 <small>看「恐慌能持续多久」，不是「有多怕」</small></h2>
+<table><thead><tr><th>指标</th><th class="num">最新</th><th class="num">较上期</th>
+<th class="num">宽松分位</th><th>状态</th><th class="num">窗口</th>
+<th class="num">数据日</th></tr></thead>
+<tbody><tr class="lgrp"><td colspan="7"><b>美元</b><span style="color:var(--bad)">偏紧</span><span class="mini">0 宽松 / 2 偏紧 / 共 3 项</span></td></tr><tr><td>芝加哥金融条件NFCI</td><td class="num">-0.41</td><td class="num">+0.01</td><td class="num"><span class="tag" style="background:hsl(124,62%,59%);color:#08101f;font-weight:600">38</span></td><td style="color:var(--tx3)">中性</td><td class="num" style="color:var(--tx3)">6年</td><td class="num" style="color:var(--tx3)">2026-11-27</td></tr><tr><td>隔夜逆回购RRP<span class="mini">十亿美元</span></td><td class="num">0.57</td><td class="num">+0.33</td><td class="num"><span class="tag" style="background:hsl(177,62%,69%);color:#08101f;font-weight:600">11</span></td><td style="color:var(--bad)">偏紧</td><td class="num" style="color:var(--tx3)">3年</td><td class="num" style="color:var(--tx3)">2026-12-01</td></tr><tr><td>美联储准备金<span class="mini">百万美元</span></td><td class="num">2,963,667.00</td><td class="num">-15,989.00</td><td class="num"><span class="tag" style="background:hsl(180,62%,70%);color:#08101f;font-weight:600">10</span></td><td style="color:var(--bad)">偏紧</td><td class="num" style="color:var(--tx3)">6年</td><td class="num" style="color:var(--tx3)">2026-11-25</td></tr><tr class="lgrp"><td colspan="7"><b>中国</b><span style="color:var(--bad)">偏紧</span><span class="mini">0 宽松 / 3 偏紧 / 共 4 项</span></td></tr><tr><td>中国M2同比</td><td class="num">7.10</td><td class="num">-0.10</td><td class="num"><span class="tag" style="background:hsl(191,62%,72%);color:#08101f;font-weight:600">4</span></td><td style="color:var(--bad)">偏紧</td><td class="num" style="color:var(--tx3)">226点</td><td class="num" style="color:var(--tx3)">2026-10</td></tr><tr><td>中国M1同比</td><td class="num">4.40</td><td class="num">+1.20</td><td class="num"><span class="tag" style="background:hsl(142,62%,62%);color:#08101f;font-weight:600">29</span></td><td style="color:var(--bad)">偏紧</td><td class="num" style="color:var(--tx3)">226点</td><td class="num" style="color:var(--tx3)">2026-10</td></tr><tr><td>中国M2-M1剪刀差</td><td class="num">2.70</td><td class="num">-1.30</td><td class="num"><span class="tag" style="background:hsl(68,62%,48%);color:#ffffff;font-weight:600">66</span></td><td style="color:var(--tx3)">中性</td><td class="num" style="color:var(--tx3)">226点</td><td class="num" style="color:var(--tx3)">2026-10</td></tr><tr><td>中国制造业PMI</td><td class="num">49.40</td><td class="num">+0.10</td><td class="num"><span class="tag" style="background:hsl(160,62%,66%);color:#08101f;font-weight:600">20</span></td><td style="color:var(--bad)">偏紧</td><td class="num" style="color:var(--tx3)">227点</td><td class="num" style="color:var(--tx3)">2026-11</td></tr></tbody></table>
+<div class="cap"><b>这一节的分位方向与上面几节相反</b>：越高越有利于风险资产。
+NFCI 低位=宽松、剪刀差收窄=钱在活化，这两项做了翻转；RRP 见底与准备金下降
+本身就是收紧，按原值算。窗口短于 1 年的项只能看方向，不能比绝对高低。<br>
+<b>为什么分成美元 / 中国两栏：</b>美元侧是融资条件与美联储资产负债表（周度、
+全球风险资产的分母），中国侧是货币信用与景气（月度、约滞后一个月）。
+两边的量纲和传导链条都不同，<b>不能加总</b>——「共 N 项」只是计数，
+两栏的「偏紧」也不是同一件事。</div></section>
+<section><h2>跨资产观察 <small>不并入各市场恐慌分，单独看是否外溢到别的资产</small></h2>
+<table><thead><tr><th>指标</th><th class="num">最新</th><th class="num">较上期</th>
+<th class="num">分位</th><th class="num">窗口</th><th class="num">数据日</th></tr></thead>
+<tbody><tr><td>10Y美债收益率</td><td class="num">4.93</td><td class="num">-0.01</td><td class="num"><span class="tag" style="background:hsl(12,62%,36%);color:#ffffff;font-weight:600">94</span></td><td class="num" style="color:var(--tx3)">3年</td><td class="num" style="color:var(--tx3)">2026-11-30</td></tr><tr><td>黄金</td><td class="num">3,672.10</td><td class="num">-9.00</td><td class="num"><span class="tag" style="background:hsl(82,62%,50%);color:#ffffff;font-weight:600">59</span></td><td class="num" style="color:var(--tx3)">3年</td><td class="num" style="color:var(--tx3)">2026-11-30</td></tr><tr><td>美元指数</td><td class="num">104.33</td><td class="num">+0.29</td><td class="num"><span class="tag" style="background:hsl(43,62%,43%);color:#ffffff;font-weight:600">79</span></td><td class="num" style="color:var(--tx3)">3年</td><td class="num" style="color:var(--tx3)">2026-11-30</td></tr><tr><td>美元日元</td><td class="num">159.50</td><td class="num">-0.08</td><td class="num"><span class="tag" style="background:hsl(21,62%,38%);color:#ffffff;font-weight:600">89</span></td><td class="num" style="color:var(--tx3)">3年</td><td class="num" style="color:var(--tx3)">2026-11-30</td></tr><tr><td>新兴市场波指</td><td class="num">32.52</td><td class="num">-1.82</td><td class="num"><span class="tag" style="background:hsl(22,62%,38%);color:#ffffff;font-weight:600">89</span></td><td class="num" style="color:var(--tx3)">3年</td><td class="num" style="color:var(--tx3)">2026-12-01</td></tr><tr><td>高收益债利差</td><td class="num">3.60</td><td class="num">-0.08</td><td class="num"><span class="tag" style="background:hsl(8,62%,36%);color:#ffffff;font-weight:600">96</span></td><td class="num" style="color:var(--tx3)">3年</td><td class="num" style="color:var(--tx3)">2026-11-30</td></tr></tbody></table>
+<div class="legend"><span>窗口</span>
+<span><i style="background:#64748b"></i>3年（日频，756 交易日）</span>
+<span><i style="background:#c9a227"></i>月度（自 2019 起全量，跨度不同）</span></div>
+<div class="cap">不同窗口的分位不要横向比大小——「29 分位」在 3 年窗口和 7 年窗口里
+不是一个意思。同一个数字换个窗口能差 20 个分位以上。</div></section>
+<section><h2>数据源状态</h2>
+<div class="two"><div><table><tbody><tr><td><span class="tag">cache</span></td><td style="color:var(--ok)">ok 本地库 297 个序列（--no-fetch）</td></tr></tbody></table></div>
+<div class="note"><b>怎么读</b><ul>
+<li>分数是<b>历史分位</b>，不是涨跌幅；50 表示处在近 3 年中位。</li>
+<li>只看极端区：≥85 才算恐慌，&lt;40 才算平静，中间区间信息量很低。</li>
+<li>要求<b>共振</b>：同一市场 2 个以上维度同向极端，或多市场同时 ≥85。</li>
+<li>覆盖权重 &lt;60% 时分数不可靠，先补数据再看结论。</li>
+<li>恐慌分高 ≠ 见底，它是风险状态仪表，不是买卖信号。</li>
+</ul></div></div><div class="note" style="margin-top:14px"><b>缺口与提示</b><ul><li>--no-fetch 下缺 1 个指标（cn_amp）—— 它们还没落库；跑 make build 补齐</li></ul></div></section>
+<footer>生成于 2026-12-02 21:43:24 · ymarket · 数据源 CBOE / Yahoo Finance / 东方财富 / alternative.me · 本页不构成投资建议</footer>
+</body></html>

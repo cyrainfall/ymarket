@@ -55,6 +55,11 @@ make verify-all    # 全绿 + 刷新状态基线
 | G9 | 库里有估值点，交付物就必须有机会窗落点 | `tools/opportunity_check.py` | `make chain` |
 | G10 | 每个市场 PE 必须配 PB 且同源、冻结序列不许被引用（a/c）、有分位就必须标背离（b） | `tools/config_check.py`（a/c）+ `tools/valuation_check.py`（b） | `make readonly` / `make chain` |
 | G11 | 板块项必须声明 type/by/market、不许被市场层引用；有序列就必须有落点、背离必须标、序列不许停更 | `tools/config_check.py`（a/c）+ `tools/sector_check.py`（b/d/e） | `make readonly` / `make chain` |
+| G12 | 当日快照（不可回溯）缺的交易日必须已在 `src/gaps.yaml` 认下；认下的必须真缺且写清 why/by；声明 `snapshot` 的键不许仍走缓存 | `tools/snapshot_check.py` | `make chain` |
+
+G12 是唯一一条**绝对**判据：G3 问「不太旧」、G4 问「不比自己差」，都对
+`state/` 这种不可重建的资产无效——快照漏一天就是永久少一天，而分数照算、
+两条闸门照绿。缺口补不回来就登记，说不清来历的登记会被 G12-b2 打回。
 
 新增规则时：写 checker → 挂进上表某一行 → `tools/selftest.py` 加红绿用例 → 本表加一行。
 

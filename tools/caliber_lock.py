@@ -43,7 +43,10 @@ CALIBER_SETTINGS = ("pct_window", "min_obs", "alert_score", "systemic_count",
 #   ① 估值轴的指向（valuation/valuation_pb）——换个指数，「贵不贵」整段改写；
 #   ② 派生指标的分子分母（ERP 的 num）——把 PE 从一家换成另一家，风险溢价整段位移。
 # 这两件都是口径，所以 v2 把它们纳入；旧锁升级时只提示一次，不逐字段刷一屏 None。
-SCHEMA = 2
+# v3 再把 `snapshot` 纳入：它不改变任何数字，但决定 G12 盯不盯这条序列。
+# 「把 true 改成 false」= 把一道闸门关掉，而关闸门从来不会自己报警——
+# 这正是 expect_coverage 早就进锁的理由。
+SCHEMA = 3
 
 
 def canonical() -> dict:
@@ -72,6 +75,7 @@ def canonical() -> dict:
                     "w": x.get("w", 0),
                     "op": (x.get("transform") or {}).get("op", "identity"),
                     "raw": x.get("raw"),
+                    "snapshot": bool(x.get("snapshot")),
                     "num": (x.get("transform") or {}).get("num"),
                     "den": (x.get("transform") or {}).get("den"),
                 }
@@ -112,7 +116,8 @@ def diff(old: dict, new: dict) -> list[str]:
     lines: list[str] = []
     # 旧锁没有 schema 字段 = v1。字段范围变了不等于口径变了，
     # 那部分逐条打印只会把真正的变更淹掉。
-    widened = int(old.get("schema") or 1) < SCHEMA
+    old_schema = int(old.get("schema") or 1)
+    widened = old_schema < SCHEMA
     a, b = old.get("settings", {}), new.get("settings", {})
     for k in sorted(set(a) | set(b)):
         if a.get(k) != b.get(k):
@@ -144,7 +149,9 @@ def diff(old: dict, new: dict) -> list[str]:
             lines.append(f"  - {mk} 删除维度 {k}（{oldm[k].get('label')}）")
         for k in sorted(set(oldm) & set(newm)):
             o, n = oldm[k], newm[k]
-            for f in ("w", "op", "raw", "label"):
+            for f in ("w", "op", "raw", "label", "snapshot"):
+                if widened and f not in o:
+                    continue      # 旧锁没记这个字段，不是口径变了
                 if o.get(f) != n.get(f):
                     lines.append(f"  {mk}/{k}.{f}: {o.get(f)} → {n.get(f)}")
 
@@ -163,7 +170,7 @@ def diff(old: dict, new: dict) -> list[str]:
                 continue          # 同上：v1 没记 op/num/den
             if aw[k].get(f) != bw[k].get(f):
                 lines.append(f"  watchlist/{k}.{f}: {aw[k].get(f)} → {bw[k].get(f)}")
-    if widened:
+    if old_schema < 2:
         derived = [w for w in new.get("watchlist", [])
                    if w.get("op") not in (None, "identity")]
         if derived:
@@ -174,6 +181,18 @@ def diff(old: dict, new: dict) -> list[str]:
                 extra = f" den={w.get('den')}" if w.get("den") else ""
                 lines.insert(1 + derived.index(w),
                              f"      {w['key']}（{w.get('label')}）：{w.get('op')} ← {src}{extra}")
+    if 2 <= old_schema < SCHEMA:
+        snaps = [
+            (mk, x["key"])
+            for mk, m in (new.get("markets") or {}).items()
+            for x in (m.get("metrics") or [])
+            if x.get("snapshot")
+        ]
+        if snaps:
+            lines.insert(0, "  · 锁的覆盖范围升级到 v3：`snapshot`（当日快照）纳入——"
+                            "它不改变任何数字，但决定 G12 盯不盯这条序列：")
+            for i, (mk, k) in enumerate(snaps):
+                lines.insert(1 + i, f"      {mk}/{k}：不可回溯，漏一天就是永久少一天")
     return lines
 
 

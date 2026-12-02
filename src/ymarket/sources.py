@@ -36,20 +36,93 @@ EM_UT = "fa5fd1943c7b386f172d6893dbfba10b"
 CACHE_DIR = os.path.join("data", "cache")
 
 
+class SourceError(RuntimeError):
+    """采集失败，但**构造时就把异常压成一句人话**。
+
+    为什么需要这层：环境里只要设了 HTTP_PROXY，urllib3 就会把服务端的
+    "握手成功、零字节断开" 包装成
+
+        ProxyError('Unable to connect to proxy',
+                   RemoteDisconnected('Remote end closed connection without response'))
+
+    2026-12-02 东财 push2 断连时，报告和仪表盘上写的就是这句 ProxyError。
+    它把排查方向**指向本地代理**——实测代理无恙：关掉代理直连一样失败、
+    换隧道出口一样失败、两条出口同一秒一起失败又一起恢复。错误文案指错地方，
+    比没有文案更贵：它会让下一个人（包括下一个 agent）先花一小时去查代理。
+
+    所以：RemoteDisconnected 优先于 ProxyError 判定；代理真的连不上才叫
+    PROXY_DOWN。判据与结论见 doc/corrections.md #20。
+    """
+
+    def __init__(self, kind: str, hint: str = "", raw: str = ""):
+        self.kind = kind
+        self.hint = hint
+        self.raw = raw
+        super().__init__(f"{kind} {hint}".strip() if hint else kind)
+
+
+# 对端在握手后直接断开：TCP/TLS 都通，HTTP 层一个字节都没有。
+_DROP_MARKS = (
+    "remotedisconnected",
+    "remote end closed connection",
+    "connection aborted",
+)
+
+
+def _chain_text(exc: BaseException) -> str:
+    """把异常链（cause / context / args）拼成一段可搜索的小写文本。"""
+    seen, parts, cur = set(), [], exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        parts.append(f"{type(cur).__name__} {cur}")
+        parts.append(repr(cur.args))
+        cur = cur.__cause__ or cur.__context__
+    return " ".join(parts).lower()
+
+
+def classify_error(exc: BaseException) -> Tuple[str, str]:
+    """异常 → (KIND, 中文说明)。KIND 为空表示「不是传输层错误，原样透传」。"""
+    blob = _chain_text(exc)
+    if any(m in blob for m in _DROP_MARKS):
+        # 必须先判这一条：ProxyError 的 args 里也带着 RemoteDisconnected。
+        return ("EMPTY_REPLY", "对端空响应（握手成功、零字节断开；源站限流或故障，不是本地代理）")
+    if "unable to connect to proxy" in blob or "proxyerror" in blob:
+        return ("PROXY_DOWN", "本地代理连不上（检查 HTTP(S)_PROXY 指向的那个端口）")
+    if "nodename nor servname" in blob or "getaddrinfo" in blob or "name resolution" in blob:
+        return ("DNS", "域名解析失败")
+    if "certificate verify failed" in blob or "sslerror" in blob:
+        return ("TLS", "TLS 握手失败")
+    if "timed out" in blob or "timeout" in blob:
+        return ("TIMEOUT", "超时（连上但没等到响应）")
+    return ("", "")
+
+
+def describe_error(exc: BaseException) -> str:
+    """给 status 字符串用：认识的原因给一句人话，不认识的保留原文但截断。"""
+    if isinstance(exc, SourceError):
+        return str(exc)
+    kind, hint = classify_error(exc)
+    if kind:
+        return f"{kind} {hint}"
+    msg = " ".join(str(exc).split())
+    return f"{type(exc).__name__}: {msg[:180]}"
+
+
 def http_get(url: str, params: dict = None, tries: int = 3, timeout: int = 20) -> requests.Response:
-    last = None
+    last: SourceError | None = None
     for i in range(tries):
         try:
             r = _session.get(url, params=params, timeout=timeout)
             if r.status_code == 200:
                 return r
-            last = f"HTTP {r.status_code}"
+            last = SourceError(f"HTTP_{r.status_code}", f"服务端返回 HTTP {r.status_code}")
             if r.status_code not in (429, 500, 502, 503, 504):
                 break
         except Exception as e:  # noqa: BLE001
-            last = f"{type(e).__name__}: {e}"
+            kind, hint = classify_error(e)
+            last = SourceError(kind or type(e).__name__, hint, raw=_chain_text(e))
         time.sleep(1.2 * (2 ** i))
-    raise RuntimeError(last or "unknown error")
+    raise last or SourceError("REQUEST_FAILED", "未知错误")
 
 
 # ------------------------------------------------------------------ 缓存
@@ -459,10 +532,10 @@ def collect(needed_raw: List[str], log=print, cache_dir: str = CACHE_DIR):
                 hit = cache_load(key, cache_dir)
                 if hit:
                     s, at = hit
-                    status[key] = f"STALE 缓存 {at}｜{e}"
+                    status[key] = f"STALE 缓存 {at}｜{describe_error(e)}"
                     log(f"  ~ {key}: 降级到缓存 {at}")
                     return s
-            status[key] = f"FAIL {e}"
+            status[key] = f"FAIL {describe_error(e)}"
             log(f"  !! {key}: {e}")
             return []
 
@@ -514,7 +587,7 @@ def collect(needed_raw: List[str], log=print, cache_dir: str = CACHE_DIR):
                 raw[key] = ser
                 status[key] = f"ok {len(ser)} obs（{ser[0][0]}→{ser[-1][0]}）"
             except Exception as e:  # noqa: BLE001
-                status[key] = f"FAIL {e}"
+                status[key] = f"FAIL {describe_error(e)}"
                 log(f"  !! {key}: {e}")
             continue
 
@@ -525,7 +598,7 @@ def collect(needed_raw: List[str], log=print, cache_dir: str = CACHE_DIR):
                 raw[key] = ser
                 status[key] = f"ok {len(ser)} obs（{ser[0][0]}→{ser[-1][0]}）"
             except Exception as e:  # noqa: BLE001
-                status[key] = f"FAIL {e}"
+                status[key] = f"FAIL {describe_error(e)}"
                 log(f"  !! {key}: {e}")
             continue
 
@@ -569,8 +642,8 @@ def collect(needed_raw: List[str], log=print, cache_dir: str = CACHE_DIR):
             raw["em:amount"] = [(snap_date, b["amount"] / 1e8)]
             status["em:amount"] = f"ok {b['amount']/1e8:.0f} 亿 @ {snap_date}"
         except Exception as e:  # noqa: BLE001
-            status["em:breadth"] = f"FAIL {e}"
-            status["em:amount"] = f"FAIL {e}"
+            status["em:breadth"] = f"FAIL {describe_error(e)}"
+            status["em:amount"] = f"FAIL {describe_error(e)}"
             log(f"  !! em:breadth/amount: {e}")
 
         try:
@@ -580,7 +653,7 @@ def collect(needed_raw: List[str], log=print, cache_dir: str = CACHE_DIR):
                 f"ok {ld['limitdown']} 跌停／扫描 {ld['scanned']}／全市场 {ld['total']} @ {snap_date}"
             )
         except Exception as e:  # noqa: BLE001
-            status["em:limitdown"] = f"FAIL {e}"
+            status["em:limitdown"] = f"FAIL {describe_error(e)}"
             log(f"  !! em:limitdown: {e}")
 
     return raw, status
@@ -712,11 +785,11 @@ def collect_sectors(cfg: dict, obs: Dict[str, Series], log=lambda *a: None,
         hit = cache_load("dj:list", cache_dir)
         if hit:
             listing, at = hit
-            status["dj:list"] = f"STALE 缓存 {at}｜{e}"
+            status["dj:list"] = f"STALE 缓存 {at}｜{describe_error(e)}"
             listing = {row[0]: {} for row in listing}   # 缓存里只有代码，没有当日值
             notes.append(f"板块列表降级到缓存 {at}：当日 pe/pb 缺，只有历史分位")
         else:
-            status["dj:list"] = f"FAIL {e}"
+            status["dj:list"] = f"FAIL {describe_error(e)}"
             notes.append(f"板块层取数失败（{e}）：这一节本期为空")
             return {}, status, notes
 
@@ -749,8 +822,8 @@ def collect_sectors(cfg: dict, obs: Dict[str, Series], log=lambda *a: None,
             except Exception as e:  # noqa: BLE001
                 hit = cache_load(f"dj:{code}:{kind}", cache_dir)
                 if hit:
-                    return key, hit[0], f"STALE 缓存 {hit[1]}｜{e}"
-                return key, [], str(e)
+                    return key, hit[0], f"STALE 缓存 {hit[1]}｜{describe_error(e)}"
+                return key, [], describe_error(e)
 
         with ThreadPoolExecutor(max_workers=6) as ex:
             for key, s, err in ex.map(work, need):
